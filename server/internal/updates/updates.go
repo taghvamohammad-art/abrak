@@ -140,7 +140,8 @@ func (m *Mirror) Run(ctx context.Context) {
 		return
 	}
 	if m.Interval <= 0 {
-		m.Interval = 30 * time.Minute
+		// Only the small signed index is fetched when nothing changed.
+		m.Interval = 5 * time.Minute
 	}
 	t := time.NewTicker(m.Interval)
 	defer t.Stop()

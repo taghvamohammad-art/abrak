@@ -40,20 +40,25 @@ class Updater(
             server()?.let { s -> add(Http.pinned(s.pin) to s.url + "/updates/index.json") }
             add(Http.public to BuildConfig.UPDATE_INDEX_URL)
         }
+        // Ask every source and keep the newest signed index: our server's
+        // mirror can lag behind GitHub by up to one sync interval, and the
+        // first answer isn't necessarily the latest.
+        var best: UpdateIndex? = null
         for ((client, url) in sources) {
             try {
                 val text = fetchText(client, url)
                 val ix = AbrakJson.decodeFromString(UpdateIndex.serializer(), Signed.verifyJson(text, keys))
                 if (ix.v != 1) continue
                 if (ix.issuedAt < prefs.getLong("issued_at", 0)) continue // rollback attempt
-                prefs.edit().putLong("issued_at", ix.issuedAt).apply()
-                val rel = ix.apps[context.packageName] ?: return@withContext null
-                return@withContext rel.takeIf { it.versionCode > currentVersionCode && it.minSdk <= Build.VERSION.SDK_INT }
+                if (best == null || ix.issuedAt > best.issuedAt) best = ix
             } catch (e: Exception) {
                 Log.w(TAG, "update index from $url: ${e.message}")
             }
         }
-        null
+        val ix = best ?: return@withContext null
+        prefs.edit().putLong("issued_at", ix.issuedAt).apply()
+        val rel = ix.apps[context.packageName] ?: return@withContext null
+        rel.takeIf { it.versionCode > currentVersionCode && it.minSdk <= Build.VERSION.SDK_INT }
     }
 
     /** Downloads the cheapest valid way. */
