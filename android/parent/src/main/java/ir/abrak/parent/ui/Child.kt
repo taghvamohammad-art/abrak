@@ -1,0 +1,351 @@
+package ir.abrak.parent.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ir.abrak.core.AppMode
+import ir.abrak.core.ChildDetail
+import ir.abrak.core.DeviceSummary
+import ir.abrak.core.Fa
+import ir.abrak.core.PairingCode
+import ir.abrak.parent.Format
+import ir.abrak.parent.ParentApp
+import ir.abrak.parent.R
+import ir.abrak.ui.CardBox
+import ir.abrak.ui.Chip
+import ir.abrak.ui.Palette
+import ir.abrak.ui.TimeRing
+import ir.abrak.ui.UsageBar
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+/** Display names for packages: labels saved in rules, then what the phone reported. */
+fun appLabels(d: ChildDetail): Map<String, String> =
+    d.rules.apps.filter { it.label.isNotBlank() }.associate { it.pkg to it.label } +
+        d.installed.filter { it.label.isNotBlank() }.associate { it.pkg to it.label }
+
+/** The remote-control screen for one child (mockup 2). */
+@Composable
+fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Unit) {
+    val actions = rememberActions()
+    val details by app.details.collectAsStateWithLifecycle()
+    var failed by remember { mutableStateOf(false) }
+    var edit by remember { mutableStateOf(false) }
+    var custom by remember { mutableStateOf(false) }
+    var pairing by remember { mutableStateOf<PairingCode?>(null) }
+    var unpair by remember { mutableStateOf<DeviceSummary?>(null) }
+
+    suspend fun load() {
+        try {
+            app.loadChild(id)
+            failed = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        }
+    }
+    // Later changes (usage, "applied on the phone") arrive through the app's live connection.
+    LaunchedEffect(id) { load() }
+
+    val d = details[id]
+    Column(Modifier.fillMaxSize()) {
+        val dev = d?.devices?.firstOrNull()
+        val subtitle = listOfNotNull(
+            d?.let { Format.age(it.birthYear) }?.let { "${Fa.num(it)} ساله" },
+            dev?.model?.ifBlank { null },
+            dev?.let { Format.deviceMode(it.mode) },
+        ).joinToString(" · ").ifEmpty { null }
+        TopBar(d?.name ?: "", back, subtitle) {
+            if (d != null) {
+                when {
+                    d.devices.isEmpty() -> Chip("بدون گوشی", Palette.OrangeText, Palette.OrangeSoft)
+                    d.devices.any { it.online } -> Chip("آنلاین", Palette.GreenText, Palette.GreenSoft)
+                    else -> Chip("آفلاین", Palette.Sub, Color.White)
+                }
+            }
+        }
+        if (d == null) {
+            if (failed) {
+                Column(Modifier.padding(16.dp)) {
+                    Banner("اطلاعات دریافت نشد.", Palette.OrangeSoft, Palette.OrangeText, "تلاش دوباره") { actions.run { load() } }
+                }
+            } else Loading()
+            return@Column
+        }
+
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (failed) Banner("به سرور وصل نیستیم؛ اطلاعات ممکنه قدیمی باشه.", Palette.OrangeSoft, Palette.OrangeText)
+
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TimeRing(d.remainingMin, d.limitMin, size = 230.dp, stroke = 18.dp, locked = d.locked) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("مانده امروز", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge)
+                            Text("از ${Fa.duration(d.limitMin)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val enabled = !actions.busy
+                        AdjustButton("−", Palette.Ground, Palette.Ink, Modifier.weight(0.8f), enabled && d.limitMin > 0) {
+                            actions.run("${Fa.duration(15)} از وقت امروز کم شد") { app.call { it.adjust(id, -15) }; load() }
+                        }
+                        for (m in listOf(15, 30)) {
+                            AdjustButton("+${Fa.num(m)}", Palette.GreenSoft, Palette.GreenText, Modifier.weight(1f), enabled) {
+                                actions.run("${Fa.duration(m)} به وقت امروز اضافه شد") { app.call { it.adjust(id, m) }; load() }
+                            }
+                        }
+                        AdjustButton("+۱ ساعت", Palette.Green, Color.White, Modifier.weight(1.5f), enabled) {
+                            actions.run("${Fa.duration(60)} به وقت امروز اضافه شد") { app.call { it.adjust(id, 60) }; load() }
+                        }
+                    }
+                    Text(
+                        syncLine(d) + " · مقدار دلخواه",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { custom = true }.padding(6.dp),
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile(R.drawable.ic_lock, "قفل فوری", d.locked, Modifier.weight(1f), !actions.busy) {
+                    val on = !d.locked
+                    actions.run(if (on) "گوشی قفل شد" else "قفل برداشته شد") { app.call { it.lock(id, on) }; load() }
+                }
+                Tile(R.drawable.ic_wifi, "قطع نت", d.internetBlocked, Modifier.weight(1f), !actions.busy) {
+                    val on = !d.internetBlocked
+                    actions.run(if (on) "اینترنت گوشی قطع شد" else "اینترنت گوشی وصل شد") { app.call { it.internet(id, on) }; load() }
+                }
+                Tile(R.drawable.ic_moon, "خواب", false, Modifier.weight(1f)) { go(Screen.Rules(id)) }
+                Tile(R.drawable.ic_chart, "گزارش", false, Modifier.weight(1f)) { go(Screen.History(id)) }
+            }
+
+            val labels = appLabels(d)
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("مصرف امروز", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Text(
+                            "قوانین اپ‌ها", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { go(Screen.Apps(id)) }.padding(6.dp),
+                        )
+                    }
+                    val top = d.todayApps.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(6)
+                    if (top.isEmpty()) {
+                        Text("امروز هنوز استفاده‌ای ثبت نشده.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val rules = d.rules.apps.associateBy { it.pkg }
+                    val max = (top.firstOrNull()?.value ?: 1).toFloat()
+                    for ((pkg, used) in top) {
+                        val rule = rules[pkg]
+                        val name = labels[pkg] ?: pkg.substringAfterLast('.')
+                        when {
+                            rule != null && rule.mode == AppMode.LIMIT && rule.limitMin > 0 ->
+                                UsageBar(name, "${Fa.num(used)} از ${Fa.duration(rule.limitMin)}", used / rule.limitMin.toFloat(), Palette.Orange, Palette.OrangeSoft)
+                            rule != null && rule.mode == AppMode.ALWAYS ->
+                                UsageBar(name, "${Fa.duration(used)} · بدون سقف", used / max, Palette.Green, Palette.GreenSoft)
+                            else -> UsageBar(name, Fa.duration(used), used / max, Palette.Violet, Palette.VioletSoft)
+                        }
+                    }
+                }
+            }
+
+            SectionTitle("گوشی‌ها")
+            if (d.devices.isEmpty()) {
+                Text(
+                    "ابرک را روی گوشی ${d.name} نصب کنید، بعد این‌جا کد اتصال بگیرید و در ابرک وارد کنید.",
+                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            for (device in d.devices) DeviceCard(device, labels) { unpair = device }
+            val newCode = { actions.run { pairing = app.call { it.pairing(id) } } }
+            if (d.devices.isEmpty()) PrimaryButton("گرفتن کد اتصال", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
+            else SoftButton("اتصال یک گوشی دیگر", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
+            TextButton({ edit = true }, Modifier.fillMaxWidth()) { Text("ویرایش نام و سال تولد", color = Palette.Indigo) }
+        }
+    }
+
+    if (edit && d != null) EditChildDialog(d, onDismiss = { edit = false }) { name, birthYear ->
+        edit = false
+        actions.run("ذخیره شد") { app.call { it.updateChild(id, name, birthYear) }; load(); app.refresh() }
+    }
+    if (custom) CustomAdjustDialog(onDismiss = { custom = false }) { minutes ->
+        custom = false
+        actions.run(if (minutes > 0) "${Fa.duration(minutes)} به وقت امروز اضافه شد" else "${Fa.duration(-minutes)} از وقت امروز کم شد") {
+            app.call { it.adjust(id, minutes) }
+            load()
+        }
+    }
+    pairing?.let { PairingDialog(it) { pairing = null } }
+    unpair?.let { device ->
+        AlertDialog(
+            onDismissRequest = { unpair = null },
+            title = { Text("حذف اتصال این گوشی؟") },
+            text = { Text("«${device.model.ifBlank { "گوشی" }}» از خانواده جدا می‌شود و ابرک دیگر قوانین را روی آن اجرا نمی‌کند. برای برگشتن باید دوباره کد اتصال بدهید.") },
+            confirmButton = {
+                TextButton({
+                    unpair = null
+                    actions.run("اتصال گوشی حذف شد") { app.call { it.deleteDevice(device.id) }; load(); app.refresh() }
+                }) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ unpair = null }) { Text("انصراف") } },
+        )
+    }
+}
+
+private fun syncLine(d: ChildDetail): String = when {
+    d.devices.isEmpty() -> "هنوز گوشی‌ای وصل نیست"
+    d.devices.all { it.policyApplied } -> "همگام با گوشی ${d.name}"
+    else -> "در راه گوشی ${d.name}…"
+}
+
+@Composable
+private fun AdjustButton(text: String, bg: Color, fg: Color, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text, color = fg, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1,
+        modifier = modifier.height(56.dp).clip(RoundedCornerShape(20.dp)).background(bg)
+            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 16.dp),
+    )
+}
+
+@Composable
+private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, onUnpair: () -> Unit) {
+    CardBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(dev.model.ifBlank { "گوشی" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (dev.online) Chip("آنلاین", Palette.GreenText, Palette.GreenSoft) else Chip("آفلاین", Palette.Sub, Palette.Ground)
+            }
+            val facts = buildList {
+                add(Format.deviceMode(dev.mode))
+                if (dev.battery >= 0) add("باتری ${Fa.num(dev.battery)}٪")
+                if (!dev.online) add("آخرین ارتباط: ${Format.ago(dev.lastSeen)}")
+                if (dev.online && dev.foreground.isNotBlank()) add("الان: ${labels[dev.foreground] ?: dev.foreground.substringAfterLast('.')}")
+            }
+            Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (dev.mode != "full") {
+                Text("در حالت سبک، فرزند می‌تواند ابرک را حذف یا متوقف کند؛ در آن صورت هشدار می‌گیرید.", style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText)
+            }
+            if (!dev.permissionsOk) {
+                Text("یکی از دسترسی‌های ابرک روی این گوشی خاموش است؛ قوانین کامل اجرا نمی‌شوند.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            Text(
+                if (dev.policyApplied) "آخرین تغییرها روی گوشی اعمال شده" else "آخرین تغییرها هنوز به گوشی نرسیده",
+                style = MaterialTheme.typography.bodyMedium, color = if (dev.policyApplied) Palette.GreenText else Palette.OrangeText,
+            )
+            TextButton(onUnpair) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun PairingDialog(code: PairingCode, onDone: () -> Unit) {
+    var left by remember { mutableStateOf(Format.minutesUntil(code.expires)) }
+    LaunchedEffect(code) {
+        while (true) {
+            left = Format.minutesUntil(code.expires)
+            delay(15_000)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("کد اتصال") },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // No grouping space: in right-to-left text two digit groups would swap places.
+                Text(Fa.digits(code.code), style = MaterialTheme.typography.displayLarge.copy(letterSpacing = 6.sp), textAlign = TextAlign.Center)
+                Text(
+                    if (left > 0) "این کد را در ابرک، روی گوشی فرزندتان وارد کنید. تا ${Fa.num(left)} دقیقه‌ی دیگر معتبر است."
+                    else "این کد منقضی شده است. کد تازه بگیرید.",
+                    style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                )
+            }
+        },
+        confirmButton = { TextButton(onDone) { Text("بستن") } },
+    )
+}
+
+@Composable
+private fun EditChildDialog(d: ChildDetail, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+    var name by remember { mutableStateOf(d.name) }
+    var year by remember { mutableStateOf(Fa.toLatinDigits(Format.birthYearToInput(d.birthYear))) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("ویرایش") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(name, { name = it.take(30) }, label = { Text("نام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                DigitsField(year, { year = it }, "سال تولد شمسی", 4, Modifier.fillMaxWidth())
+                Text("ظاهر ابرک برای زیر ۱۲ سال کودکانه و برای بزرگ‌ترها ساده‌تر است.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val by = Format.birthYearFromInput(year)
+                error = when {
+                    name.isBlank() -> "نام را وارد کنید"
+                    by == null -> "سال تولد را شمسی وارد کنید، مثل ۱۳۹۴"
+                    else -> null
+                }
+                if (error == null && by != null) onSave(name.trim(), by)
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
+    )
+}
+
+@Composable
+private fun CustomAdjustDialog(onDismiss: () -> Unit, onApply: (Int) -> Unit) {
+    var minutes by remember { mutableStateOf(45) }
+    var add by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("تغییر وقت امروز") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("اضافه کن", add) { add = true }
+                    Pill("کم کن", !add) { add = false }
+                }
+                MinuteStepper(minutes, { minutes = it }, step = 5, min = 5, max = 480)
+                Text("فقط برای امروز است؛ فردا همان وقت همیشگی برقرار است.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton({ onApply(if (add) minutes else -minutes) }) { Text("اعمال") } },
+        dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
+    )
+}

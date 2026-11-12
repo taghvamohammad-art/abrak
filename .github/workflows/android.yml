@@ -41,7 +41,10 @@ jobs:
             echo "::warning::ABRAK_KEYSTORE_B64 not set — APKs are debug-signed and cannot update each other."
           fi
       - name: Unit tests
-        run: gradle --no-daemon :core:testDebugUnitTest :kid:testDebugUnitTest
+        run: |
+          tests=":core:testDebugUnitTest :kid:testDebugUnitTest"
+          if [ -f parent/build.gradle.kts ]; then tests="$tests :parent:testDebugUnitTest"; fi
+          gradle --no-daemon $tests
       - name: Build APKs
         env:
           ABRAK_KEYSTORE_PASSWORD: ${{ secrets.ABRAK_KEYSTORE_PASSWORD }}

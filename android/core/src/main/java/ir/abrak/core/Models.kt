@@ -116,6 +116,14 @@ data class ChildDetail(
 )
 
 @Serializable
+data class DayUsageEntry(
+    val date: String,
+    @SerialName("used_min") val usedMin: Int = 0,
+    val apps: Map<String, Int> = emptyMap(),
+    @SerialName("limit_min") val limitMin: Int = 0,
+)
+
+@Serializable
 data class TimeRequest(
     val id: String,
     @SerialName("child_id") val childId: String,

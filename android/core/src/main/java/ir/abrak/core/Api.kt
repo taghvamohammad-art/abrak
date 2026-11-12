@@ -104,14 +104,25 @@ private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject 
 
 /** API used by کودک‌بان. */
 class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token) {
-    suspend fun register(setupCode: String, name: String): RegisterResponse =
-        post("/api/v1/parent/register", obj("setup_code" to setupCode, "name" to name), RegisterResponse.serializer())
+    suspend fun register(setupCode: String, name: String, familyName: String? = null): RegisterResponse =
+        post(
+            "/api/v1/parent/register",
+            obj("setup_code" to setupCode, "name" to name, "family_name" to familyName?.ifBlank { null }),
+            RegisterResponse.serializer(),
+        )
 
     suspend fun family(): FamilyOverview = get("/api/v1/family", FamilyOverview.serializer())
     suspend fun createChild(name: String, birthYear: Int, dailyLimitMin: Int): ChildSummary =
         post("/api/v1/children", obj("name" to name, "birth_year" to birthYear, "daily_limit_min" to dailyLimitMin), ChildSummary.serializer())
 
     suspend fun child(id: String): ChildDetail = get("/api/v1/children/$id", ChildDetail.serializer())
+    suspend fun updateChild(id: String, name: String? = null, birthYear: Int? = null): ChildSummary =
+        call("PATCH", "/api/v1/children/$id", obj("name" to name, "birth_year" to birthYear), ChildSummary.serializer())!!
+
+    /** Recorded days, newest first (the server keeps 90). */
+    suspend fun usage(id: String): List<DayUsageEntry> =
+        get("/api/v1/children/$id/usage", ListSerializer(DayUsageEntry.serializer()))
+
     suspend fun putRules(id: String, rules: Rules): ChildSummary =
         call("PUT", "/api/v1/children/$id/rules", AbrakJson.encodeToJsonElement(Rules.serializer(), rules), ChildSummary.serializer())!!
 
