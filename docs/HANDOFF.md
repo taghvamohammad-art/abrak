@@ -14,7 +14,7 @@
 | رابط مشترک (Compose) | `android/ui` (`ir.abrak.ui`) | کامل |
 | ابرک، اپ کودک | `android/kid` (`ir.abrak.kid`) | کامپایل و تست‌شده؛ روی گوشی واقعی امتحان نشده |
 | کودک‌بان، اپ والد | `android/parent` (`ir.abrak.parent`) | کامپایل و تست واحد در CI؛ روی گوشی واقعی و با سرور واقعی امتحان نشده |
-| ساخت خودکار پچ تفاضلی در CI | `.github/workflows/` | ساخته نشده |
+| ساخت خودکار پچ تفاضلی در CI | `.github/workflows/android.yml` (job `publish`) | ساخته شده؛ منتظر دو Secret |
 
 ## اسناد مرجع (اول این‌ها را بخوانید)
 
@@ -63,7 +63,7 @@
    - کاشی «موقعیت» ماکاپ ساخته نشده، چون پروتکل endpoint موقعیت ندارد.
    - «بازی‌ها (۶ اپ)» و «فقط بعد از ۱۶:۰۰» در ماکاپ (گروه اپ و زمان‌بندی برای هر اپ) در مدل `Rules` وجود ندارد؛ قوانین اپ تک‌به‌تک است.
    - اگر والد گوشی‌اش را عوض کند راهی برای ورود دوباره نیست (کد راه‌اندازی یک‌بارمصرف است)؛ سرور باید endpoint افزودن والد یا ورود مجدد بگیرد.
-2. **پچ تفاضلی در CI:** بعد از بیلد، APKهای چند نسخه‌ی قبلی از Releases ریپوی عمومی `abrak-config` دانلود شوند. پچ‌ها با `bsdiff` ساخته شوند. فهرست امضاشده با `abrakctl release -key env:ABRAK_UPDATE_KEY ...` ساخته شود. فایل‌ها به Releases و `updates/index.json` در `abrak-config` منتشر شوند. این کار یک PAT برای push به `abrak-config` لازم دارد (Secret: `CONFIG_REPO_TOKEN`).
+2. **پچ تفاضلی در CI:** ساخته شد: job `publish` در `.github/workflows/android.yml` و اسکریپت `android/scripts/publish-update.sh`. برای `main` و اجرای دستی اجرا می‌شود و تا وقتی Secretهای `ABRAK_UPDATE_KEY` و `CONFIG_REPO_TOKEN` نباشند فقط هشدار می‌دهد.
 3. **حالت سبک ابرک:** برای گوشی‌های بدون Device Owner، با Accessibility و صفحه‌ی قفل و رضایت VPN.
 4. **تست روی گوشی واقعی:** سامسونگ و شیائومی، در هر دو حالت.
 

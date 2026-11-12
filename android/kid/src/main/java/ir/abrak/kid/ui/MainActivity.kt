@@ -394,6 +394,7 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var maintenance by remember { mutableStateOf(app.store.maintenance) }
     var confirmRelease by remember { mutableStateOf(false) }
+    var updateMsg by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text("حالت والدین") },
@@ -408,6 +409,23 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
                     })
                 }
                 OutlinedButton({ scope.launch { app.refreshPolicy(); app.heartbeat() } }, Modifier.fillMaxWidth()) { Text("همگام‌سازی الان") }
+                OutlinedButton({
+                    updateMsg = "در حال بررسی…"
+                    scope.launch {
+                        updateMsg = try {
+                            val rel = app.updater.check()
+                            if (rel == null) "نسخه‌ی جدیدی نیست (${Fa.num(app.versionCode())})"
+                            else {
+                                val dl = app.updater.download(rel)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.updater.install(dl.file) }
+                                "نسخه‌ی ${Fa.digits(rel.versionName)} در حال نصب است…"
+                            }
+                        } catch (e: Exception) {
+                            "به‌روزرسانی نشد؛ اینترنت را بررسی کنید."
+                        }
+                    }
+                }, Modifier.fillMaxWidth()) { Text("به‌روزرسانی ابرک") }
+                updateMsg?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 OutlinedButton({ confirmRelease = true }, Modifier.fillMaxWidth()) { Text("آزاد کردن گوشی و حذف ابرک") }
                 if (confirmRelease) {
                     Text("همه محدودیت‌ها برداشته می‌شود و ابرک قابل حذف می‌شود. مطمئنید؟", color = Palette.Peach)
