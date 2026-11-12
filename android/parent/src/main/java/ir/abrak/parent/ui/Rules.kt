@@ -307,6 +307,11 @@ private fun ScheduleDialog(initial: Schedule?, onDismiss: () -> Unit, onDelete: 
                 Text("تا ساعت", style = MaterialTheme.typography.labelLarge)
                 TimeFields(eh, em, { eh = it }, { em = it })
                 Text("اگر پایان زودتر از شروع باشد، تا فردا ادامه دارد (مثل خواب).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (kind == "sleep") "در ساعت خواب گوشی کامل قفل می‌شود: همه‌ی اپ‌ها، حتی پیام‌رسان‌ها و اپ‌های همیشه‌مجاز. فقط صفحه‌ی «وقت خوابه» و تماس با شماره‌های مجاز می‌ماند."
+                    else "در این ساعت‌ها فقط تلفن و اپ‌های همیشه‌مجاز باز می‌شوند.",
+                    style = MaterialTheme.typography.bodyMedium, color = if (kind == "sleep") Palette.Violet else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text("روزها (هیچ‌کدام = هر روز)", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for ((n, letter) in Format.weekDays) {

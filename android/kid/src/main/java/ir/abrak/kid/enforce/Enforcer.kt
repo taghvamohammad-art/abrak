@@ -33,7 +33,7 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
         }
         applyInternet(d.internetBlocked)
 
-        val full = d.lockReason == LockReason.FULL
+        val full = d.lockReason.pinsPhone
         if (kiosk != full) {
             kiosk = full
             admin.setKiosk(full)

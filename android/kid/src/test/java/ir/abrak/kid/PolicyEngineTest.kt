@@ -63,8 +63,8 @@ class PolicyEngineTest {
     fun sleepWindowCrossesMidnight() {
         val sleep = Schedule(name = "خواب", kind = "sleep", start = "22:00", end = "07:00")
         val p = policy(Rules(dailyLimitMin = 300, schedules = listOf(sleep)), date = "2026-11-13")
-        assertEquals(LockReason.SCHEDULE, eval(p, "2026-11-12T23:30").lockReason)
-        assertEquals(LockReason.SCHEDULE, eval(p, "2026-11-13T06:59").lockReason)
+        assertEquals(LockReason.SLEEP, eval(p, "2026-11-12T23:30").lockReason)
+        assertEquals(LockReason.SLEEP, eval(p, "2026-11-13T06:59").lockReason)
         assertNull(eval(p, "2026-11-13T07:00").lockReason)
         assertNull(eval(p, "2026-11-13T21:59").lockReason)
     }
@@ -119,5 +119,31 @@ class PolicyEngineTest {
         )
         // The ordinary lock still applies once the full lock is lifted on the phone.
         assertEquals(LockReason.LOCKED, bypassed.lockReason)
+    }
+
+    @Test
+    fun bedtimeIsAFullLock() {
+        val rules = Rules(
+            dailyLimitMin = 600,
+            schedules = listOf(
+                Schedule(name = "مدرسه", kind = "school", start = "21:00", end = "23:00"),
+                Schedule(name = "خواب", kind = "sleep", start = "22:00", end = "07:00"),
+            ),
+            apps = listOf(AppRule(pkg = school, mode = AppMode.ALWAYS)),
+        )
+        // Overlapping windows: sleep wins, and even "always" apps close.
+        val night = eval(policy(rules), "2026-11-12T22:30")
+        assertEquals(LockReason.SLEEP, night.lockReason)
+        assertEquals("07:00", night.scheduleEnd)
+        assertTrue(school in night.blocked)
+        assertFalse(launcher in night.blocked)
+        // After midnight, still the same night.
+        assertEquals(LockReason.SLEEP, eval(policy(rules), "2026-11-13T06:59").lockReason)
+        // Other schedules keep the ordinary lock with "always" apps open.
+        val evening = eval(policy(rules), "2026-11-12T21:30")
+        assertEquals(LockReason.SCHEDULE, evening.lockReason)
+        assertFalse(school in evening.blocked)
+        // Morning: free again.
+        assertNull(eval(policy(rules), "2026-11-13T07:00").lockReason)
     }
 }

@@ -110,6 +110,7 @@ Policy:
   - `allow`: counts toward the daily total.
   - Apps not listed are treated as `allow`. If `approve_new_apps` is true, apps installed after pairing are blocked until the parent decides.
 - `full_lock` beats every other rule: in full mode the phone runs ابرک in lock task mode (home, recents, notifications and every other app unavailable) and ابرک is the home app until it is lifted. The child can chat with the parents and call `contacts` (at most 5, digits with optional `+`). The parent PIN on the phone lifts it for the current policy version only. `locked` is the milder lock: phone and `always` apps still open.
+- A schedule of kind `sleep` is a full lock while it lasts (everything closes, "always" apps and messengers included; ابرک shows its bedtime screen with calls to `contacts` only). Other schedules are the milder lock.
 - A schedule with `end` < `start` crosses midnight. `days` uses 0 = Sunday … 6 = Saturday; empty means every day.
 
 Heartbeat (every minute while the screen is on, every 15 minutes otherwise):

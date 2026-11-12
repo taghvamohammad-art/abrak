@@ -354,6 +354,7 @@ class MainActivity : ComponentActivity() {
 
     private fun statusLine(d: ir.abrak.kid.enforce.Decision): String = when (d.lockReason) {
         ir.abrak.kid.enforce.LockReason.FULL -> "گوشی قفل کامل است"
+        ir.abrak.kid.enforce.LockReason.SLEEP -> "وقت خوابه"
         ir.abrak.kid.enforce.LockReason.LOCKED -> "گوشی فعلاً قفل است"
         ir.abrak.kid.enforce.LockReason.SCHEDULE -> "الان زمان ${d.scheduleName ?: "استراحت"} است"
         ir.abrak.kid.enforce.LockReason.TIME_UP -> "وقت امروز تمام شده"
