@@ -79,6 +79,7 @@ type ParentInfo struct {
 	ID      string    `json:"id"`
 	Name    string    `json:"name"`
 	Created time.Time `json:"created"`
+	owner   bool
 }
 
 type DeviceSummary struct {
