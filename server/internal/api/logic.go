@@ -74,6 +74,13 @@ type ChildSummary struct {
 	UnreadMessages int `json:"unread_messages"`
 }
 
+// ParentInfo is a parent of the family as listed in the dashboard.
+type ParentInfo struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`
+	Created time.Time `json:"created"`
+}
+
 type DeviceSummary struct {
 	ID          string    `json:"id"`
 	Model       string    `json:"model"`

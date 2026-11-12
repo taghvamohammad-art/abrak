@@ -34,6 +34,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.Alert
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.AlertDialog
+import ir.abrak.core.ParentInfo
+import ir.abrak.core.InviteCode
 import ir.abrak.core.DayUsageEntry
 import ir.abrak.core.Fa
 import ir.abrak.parent.Format
@@ -244,6 +249,8 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
             }
         }
 
+        FamilyCards(app, state)
+
         CardBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("اعلان‌ها", style = MaterialTheme.typography.titleLarge)
@@ -300,5 +307,86 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
                 updateNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         }
+    }
+}
+
+// ---- والدین و خانواده‌ها ----
+
+@Composable
+private fun FamilyCards(app: ParentApp, state: ParentState) {
+    val actions = rememberActions()
+    val o = state.overview ?: return
+    var code by remember { mutableStateOf<Pair<Boolean, InviteCode>?>(null) } // (newFamily, code)
+    var remove by remember { mutableStateOf<ParentInfo?>(null) }
+
+    CardBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("والدین", style = MaterialTheme.typography.titleLarge)
+            for (p in o.parents) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Avatar(p.name, Palette.VioletSoft, Palette.Violet, size = 36)
+                    Text(p.name + if (p.id == o.me) " (این گوشی)" else "", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    if (p.id != o.me) TextButton({ remove = p }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+            Text(
+                "والد دیگر (مثلاً مادر) کودک‌بان را روی گوشی خودش نصب می‌کند و کد دعوت را وارد می‌کند. همه‌ی بچه‌ها، قوانین و پیام‌ها مشترک می‌شوند.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SoftButton("دعوت والد دیگر", {
+                actions.run { code = false to app.call { it.invite(newFamily = false) } }
+            }, Modifier.fillMaxWidth(), enabled = !actions.busy)
+        }
+    }
+
+    if (o.owner) {
+        CardBox(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("خانواده‌ی دیگر روی این سرور", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "برای یک نفر دیگر با بچه‌های خودش. خانواده‌ی جدید کاملاً جداست: نه آن‌ها بچه‌ها و پیام‌های شما را می‌بینند، نه شما مال آن‌ها را. این گزینه را فقط شما، صاحب سرور، دارید.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SoftButton("ساختن کد خانواده‌ی جدید", {
+                    actions.run { code = true to app.call { it.invite(newFamily = true) } }
+                }, Modifier.fillMaxWidth(), enabled = !actions.busy)
+            }
+        }
+    }
+
+    code?.let { (newFamily, c) ->
+        AlertDialog(
+            onDismissRequest = { code = null },
+            title = { Text(if (newFamily) "کد خانواده‌ی جدید" else "کد دعوت والد") },
+            text = {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        Fa.digits(c.code), style = MaterialTheme.typography.displayLarge.copy(fontSize = 40.sp, letterSpacing = 4.sp),
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        (if (newFamily) "کودک‌بان را روی گوشی آن شخص نصب کنید. در صفحه‌ی اول اسم خودش و اسم خانواده‌اش را بنویسد و این کد را وارد کند. بعد خودش بچه‌اش را اضافه می‌کند و ابرک را روی گوشی بچه وصل می‌کند."
+                        else "کودک‌بان را روی گوشی والد دیگر نصب کنید و در صفحه‌ی اول، اسمش و این کد را وارد کنید.") +
+                            "\nکد ۲۴ ساعت و فقط یک بار اعتبار دارد.",
+                        style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                    )
+                }
+            },
+            confirmButton = { TextButton({ code = null }) { Text("بستن") } },
+        )
+    }
+    remove?.let { p ->
+        AlertDialog(
+            onDismissRequest = { remove = null },
+            title = { Text("حذف ${p.name}؟") },
+            text = { Text("کودک‌بانِ گوشی ${p.name} از این خانواده بیرون می‌رود و دیگر به بچه‌ها دسترسی ندارد. برای برگشتن، کد دعوت تازه لازم است.") },
+            confirmButton = {
+                TextButton({
+                    remove = null
+                    actions.run("${p.name} حذف شد") { app.call { it.deleteParent(p.id) }; app.refresh() }
+                }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ remove = null }) { Text("انصراف") } },
+        )
     }
 }

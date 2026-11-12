@@ -66,6 +66,23 @@ func ensureMaps(st *model.State) {
 	if st.Messages == nil {
 		st.Messages = n.Messages
 	}
+	if st.Invites == nil {
+		st.Invites = n.Invites
+	}
+	// Servers from before owners existed: the first parent is the owner.
+	var first *model.Parent
+	for _, p := range st.Parents {
+		if p.Owner {
+			first = nil
+			break
+		}
+		if first == nil || p.Created.Before(first.Created) {
+			first = p
+		}
+	}
+	if first != nil {
+		first.Owner = true
+	}
 }
 
 // View runs fn with read access. fn must not keep references after returning.

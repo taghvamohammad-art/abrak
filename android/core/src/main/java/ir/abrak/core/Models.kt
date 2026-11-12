@@ -175,7 +175,18 @@ data class FamilyOverview(
     val children: List<ChildSummary> = emptyList(),
     @SerialName("pending_requests") val pendingRequests: List<TimeRequest> = emptyList(),
     @SerialName("unacked_alerts") val unackedAlerts: Int = 0,
+    val parents: List<ParentInfo> = emptyList(),
+    /** This phone's parent ID. */
+    val me: String = "",
+    /** This parent owns the server and may create codes for new families. */
+    val owner: Boolean = false,
 )
+
+@Serializable
+data class ParentInfo(val id: String, val name: String = "", val created: String = "")
+
+@Serializable
+data class InviteCode(val code: String, val expires: String)
 
 @Serializable
 data class RegisterResponse(

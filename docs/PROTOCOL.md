@@ -47,8 +47,10 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| POST | /api/v1/parent/register | `{setup_code,name,family_name?}` | → `{token,parent_id,family_id}`; setup code from server log, single use |
-| GET | /api/v1/family | | dashboard: children summaries, pending requests, unacked alert count |
+| POST | /api/v1/parent/register | `{setup_code,name,family_name?}` | → `{token,parent_id,family_id}`; `setup_code` is the server log's setup code (first parent, becomes the server owner) or an invite code |
+| GET | /api/v1/family | | dashboard: children summaries, pending requests, unacked alert count, `parents`, `me`, `owner` |
+| POST | /api/v1/family/invite | `{new_family?}` | → `{code,expires}` (8 digits, 24 h, single use), entered as `setup_code` in register. Default: another parent joins this family. `new_family` (server owner only, else 403): starts a separate family |
+| DELETE | /api/v1/parents/{id} | | remove another parent of the family (not yourself) |
 | POST | /api/v1/children | `{name,birth_year?,daily_limit_min?}` | new child with default rules |
 | GET | /api/v1/children/{id} | | summary + rules |
 | PATCH | /api/v1/children/{id} | `{name?,birth_year?}` | |
