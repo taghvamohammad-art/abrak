@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.ApiException
 import ir.abrak.core.ServerConfig
+import ir.abrak.parent.Notifier
 import ir.abrak.parent.ParentApp
 import ir.abrak.parent.ParentState
 import ir.abrak.ui.AbrakLook
@@ -73,8 +75,17 @@ sealed interface Screen {
 class MainActivity : ComponentActivity() {
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    /** Child whose chat a tapped message notification asked for. */
+    private var openChat by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(Notifier.EXTRA_CHAT)?.let { openChat = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent.getStringExtra(Notifier.EXTRA_CHAT)?.let { openChat = it }
         val app = ParentApp.get(this)
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
@@ -84,7 +95,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
                         if (state.registered) {
                             LaunchedEffect(Unit) { askNotifications() }
-                            Navigator(app, state)
+                            Navigator(app, state, openChat) { openChat = null }
                         } else {
                             SetupScreen(app, state)
                         }
@@ -118,7 +129,7 @@ class MainActivity : ComponentActivity() {
  * on top of them (one child, its app rules, alerts).
  */
 @Composable
-private fun Navigator(app: ParentApp, state: ParentState) {
+private fun Navigator(app: ParentApp, state: ParentState, chatRequest: String?, onChatShown: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val stack = remember { mutableStateListOf<Screen>() }
@@ -133,6 +144,11 @@ private fun Navigator(app: ParentApp, state: ParentState) {
     }
     val back: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = 0 }
     BackHandler(enabled = stack.isNotEmpty() || tab != 0, onBack = back)
+    LaunchedEffect(chatRequest) {
+        val id = chatRequest ?: return@LaunchedEffect
+        if ((stack.lastOrNull() as? Screen.Chat)?.id != id) stack.add(Screen.Chat(id))
+        onChatShown()
+    }
 
     val top = stack.lastOrNull()
     Column(Modifier.fillMaxSize()) {

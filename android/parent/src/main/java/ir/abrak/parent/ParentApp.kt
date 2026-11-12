@@ -116,6 +116,7 @@ class ParentApp : Application() {
         store.saveRegistration(r, name)
         _state.value = ParentState(registered = true)
         CheckWorker.schedule(this)
+        if (store.instant) LiveService.start(this)
         refresh()
     }
 
@@ -142,22 +143,49 @@ class ParentApp : Application() {
         Log.w(TAG, "token rejected by the server")
         store.clear()
         CheckWorker.cancel(this)
+        LiveService.stop(this)
         _details.value = emptyMap()
         _state.value = ParentState(registered = false, revoked = true)
     }
 
+    /** True while [LiveService] keeps the connection open in the background. */
+    @Volatile
+    var liveService = false
+
+    /** Child whose chat is on screen; no notification for its messages. */
+    @Volatile
+    var openChat: String? = null
+
+    private var refresher: Job? = null
+    private var notifyJob: Job? = null
+
     fun onForeground() {
         foreground = true
-        if (live?.isActive == true) return
-        live = scope.launch {
-            // Safety net in case an event is missed.
-            launch {
+        if (store.registered && store.instant) LiveService.start(this)
+        ensureLive()
+        if (refresher?.isActive != true) {
+            refresher = scope.launch {
+                launch { runCatching { checkUpdate(force = false) } }
+                // Safety net in case an event is missed.
                 while (isActive) {
                     refresh()
                     delay(60_000)
                 }
             }
-            launch { runCatching { checkUpdate(force = false) } }
+        }
+    }
+
+    fun onBackground() {
+        foreground = false
+        refresher?.cancel()
+        refresher = null
+        stopLiveIfIdle()
+    }
+
+    /** Opens the server's event stream unless it is already open. */
+    fun ensureLive() {
+        if (live?.isActive == true) return
+        live = scope.launch {
             var backoff = 2_000L
             while (isActive) {
                 if (!store.registered) {
@@ -166,17 +194,22 @@ class ParentApp : Application() {
                 }
                 try {
                     val server = discovery.current ?: discovery.resolve()
+                    // Anything that happened while we were disconnected.
+                    notifySoon()
                     ParentApi(server, store.token).parentEvents().collect { ev ->
                         backoff = 2_000L
                         _events.tryEmit(ev)
-                        refresh()
-                        if (ev.childId.isNotEmpty()) {
-                            try {
-                                loadChild(ev.childId)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.w(TAG, "child ${ev.childId}: ${e.message}")
+                        if (ev.type != "hello") notifySoon()
+                        if (foreground) {
+                            refresh()
+                            if (ev.childId.isNotEmpty()) {
+                                try {
+                                    loadChild(ev.childId)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "child ${ev.childId}: ${e.message}")
+                                }
                             }
                         }
                     }
@@ -194,10 +227,25 @@ class ParentApp : Application() {
         }
     }
 
-    fun onBackground() {
-        foreground = false
+    fun stopLiveIfIdle() {
+        if (foreground || liveService) return
         live?.cancel()
         live = null
+    }
+
+    /** Several hints often arrive together; check once they settle. */
+    private fun notifySoon() {
+        notifyJob?.cancel()
+        notifyJob = scope.launch {
+            delay(1_500)
+            try {
+                Notifier.check(this@ParentApp)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "notify: ${e.message}")
+            }
+        }
     }
 
     /** Looks for a newer کودک‌بان at most twice a day unless [force]d. */

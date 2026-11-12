@@ -71,6 +71,17 @@
             android:taskAffinity="ir.abrak.kid.kiosk"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- A message from the parents, over the current screen and the lock screen. -->
+        <activity
+            android:name=".ui.MessagePopupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:taskAffinity="ir.abrak.kid.popup"
+            android:theme="@style/Theme.Abrak.Popup" />
+
         <!-- Home screen during a full lock only (enabled by Admin.setKiosk), so a reboot lands back in the kiosk. -->
         <activity-alias
             android:name=".ui.KioskHome"
