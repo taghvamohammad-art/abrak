@@ -63,8 +63,8 @@ class PolicyEngineTest {
     fun sleepWindowCrossesMidnight() {
         val sleep = Schedule(name = "خواب", kind = "sleep", start = "22:00", end = "07:00")
         val p = policy(Rules(dailyLimitMin = 300, schedules = listOf(sleep)), date = "2026-11-13")
-        assertEquals(LockReason.SCHEDULE, eval(p, "2026-11-12T23:30").lockReason)
-        assertEquals(LockReason.SCHEDULE, eval(p, "2026-11-13T06:59").lockReason)
+        assertEquals(LockReason.SLEEP, eval(p, "2026-11-12T23:30").lockReason)
+        assertEquals(LockReason.SLEEP, eval(p, "2026-11-13T06:59").lockReason)
         assertNull(eval(p, "2026-11-13T07:00").lockReason)
         assertNull(eval(p, "2026-11-13T21:59").lockReason)
     }
