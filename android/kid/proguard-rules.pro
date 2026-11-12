@@ -1,0 +1,2 @@
+-keep class ir.abrak.kid.admin.** { *; }
+-keepattributes *Annotation*, InnerClasses

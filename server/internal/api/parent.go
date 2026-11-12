@@ -150,7 +150,9 @@ func (s *Server) handleCreateChild(w http.ResponseWriter, r *http.Request, p mod
 func (s *Server) handleGetChild(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	var out struct {
 		ChildSummary
-		Rules model.Rules `json:"rules"`
+		Rules     model.Rules          `json:"rules"`
+		Installed []model.InstalledApp `json:"installed"`
+		TodayApps map[string]int       `json:"today_apps"`
 	}
 	err := s.st.View(func(st *model.State) error {
 		c, err := s.childOf(st, p, r.PathValue("id"))
@@ -159,6 +161,11 @@ func (s *Server) handleGetChild(w http.ResponseWriter, r *http.Request, p model.
 		}
 		out.ChildSummary = s.summarize(st, c)
 		out.Rules = c.Rules
+		out.Installed = append([]model.InstalledApp{}, c.Installed...)
+		out.TodayApps = map[string]int{}
+		for k, v := range c.History[s.today(st, c.FamilyID)].Apps {
+			out.TodayApps[k] = v
+		}
 		return nil
 	})
 	if err != nil {

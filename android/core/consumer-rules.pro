@@ -1,0 +1,11 @@
+-keep class org.bouncycastle.crypto.signers.Ed25519Signer { *; }
+-keep class org.bouncycastle.math.ec.rfc8032.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn org.apache.commons.compress.**
+-dontwarn org.brotli.**
+-dontwarn com.github.luben.zstd.**
+-dontwarn org.tukaani.xz.**
+-dontwarn org.objectweb.asm.**
+-keepattributes *Annotation*, InnerClasses
+-keepclassmembers class ir.abrak.core.** { *** Companion; }
+-keepclasseswithmembers class ir.abrak.core.** { kotlinx.serialization.KSerializer serializer(...); }

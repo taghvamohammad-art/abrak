@@ -15,3 +15,5 @@ local.properties
 build/
 .idea/
 *.iml
+keys.properties
+/android/ui/src/main/res/font/

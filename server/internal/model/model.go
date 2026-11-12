@@ -41,6 +41,14 @@ type AppRule struct {
 	LimitMin int    `json:"limit_min,omitempty"`
 }
 
+// InstalledApp is reported by the child phone so the parent can pick rules
+// from a real list instead of typing package names.
+type InstalledApp struct {
+	Package string `json:"package"`
+	Label   string `json:"label"`
+	System  bool   `json:"system,omitempty"`
+}
+
 type Family struct {
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
@@ -70,6 +78,7 @@ type Child struct {
 	PolicyVer int64               `json:"policy_version"`
 	Adjust    map[string]int      `json:"adjust"`  // date (YYYY-MM-DD) -> extra minutes (may be negative)
 	History   map[string]DayUsage `json:"history"` // date -> usage, pruned
+	Installed []InstalledApp      `json:"installed"`
 	Created   time.Time           `json:"created"`
 }
 

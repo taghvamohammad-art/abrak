@@ -1,0 +1,404 @@
+package ir.abrak.kid.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ir.abrak.core.ApiException
+import ir.abrak.core.Fa
+import ir.abrak.kid.KidApp
+import ir.abrak.kid.KidState
+import ir.abrak.kid.admin.Admin
+import ir.abrak.kid.service.GuardService
+import ir.abrak.ui.AbrakLook
+import ir.abrak.ui.AbrakTheme
+import ir.abrak.ui.CardBox
+import ir.abrak.ui.Palette
+import ir.abrak.ui.TimeRing
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+class MainActivity : ComponentActivity() {
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        GuardService.start(this)
+        if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val app = KidApp.get(this)
+        setContent {
+            val state by app.state.collectAsStateWithLifecycle()
+            AbrakTheme(lookFor(state)) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+                    when {
+                        !state.paired -> SetupScreen(state)
+                        !state.usageAccess -> PermissionScreen()
+                        else -> HomeScreen(state)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val app = KidApp.get(this)
+        app.scope.launch { app.tick() }
+    }
+
+    @Composable
+    private fun PermissionScreen() {
+        val app = KidApp.get(this)
+        Column(
+            Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text("یک قدم دیگه", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "برای شمردن زمان استفاده، ابرک به «دسترسی به استفاده» نیاز دارد. در صفحه بعد «ابرک» را پیدا و روشن کنید.",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button({ startActivity(app.tracker.settingsIntent()) }, Modifier.fillMaxWidth().height(56.dp)) {
+                Text("باز کردن تنظیمات دسترسی")
+            }
+            val pm = getSystemService(PowerManager::class.java)
+            if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                OutlinedButton({
+                    @Suppress("BatteryLife")
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                }, Modifier.fillMaxWidth().height(52.dp)) { Text("اجازه کار در پس‌زمینه") }
+            }
+            Text(
+                "روی گوشی‌های سامسونگ و شیائومی، ابرک را از «برنامه‌های در حال خواب» خارج کنید تا خاموش نشود.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    @Composable
+    private fun SetupScreen(state: KidState) {
+        val app = KidApp.get(this)
+        val scope = rememberCoroutineScope()
+        var code by remember { mutableStateOf("") }
+        var pin by remember { mutableStateOf("") }
+        var pin2 by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
+
+        Column(
+            Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("سلام! من ابرکم", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                "این مرحله را پدر یا مادر انجام می‌دهد. در اپ «کودک‌بان» روی «اتصال گوشی» بزنید و کد ۶ رقمی را این‌جا وارد کنید.",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (state.ownerMode) {
+                        Text("حالت کامل فعال است", style = MaterialTheme.typography.titleMedium, color = Palette.Mint)
+                        Text("ابرک مدیر دستگاه است و قابل حذف یا دور زدن نیست.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text("حالت سبک", style = MaterialTheme.typography.titleMedium, color = Palette.Peach)
+                        Text(
+                            "برای حالت کامل (پیشنهادی) بعد از ریست کارخانه با QR نصب کنید، یا با کامپیوتر این دستور را اجرا کنید:",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(Admin.ADB_COMMAND, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                code, { code = Fa.toLatinDigits(it).filter(Char::isDigit).take(6) },
+                label = { Text("کد اتصال") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+            OutlinedTextField(
+                pin, { pin = Fa.toLatinDigits(it).filter(Char::isDigit).take(8) },
+                label = { Text("رمز والدین (۴ تا ۸ رقم)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+            OutlinedTextField(
+                pin2, { pin2 = Fa.toLatinDigits(it).filter(Char::isDigit).take(8) },
+                label = { Text("تکرار رمز") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            )
+            error?.let { Text(it, color = Palette.Peach, style = MaterialTheme.typography.bodyMedium) }
+            Button(
+                onClick = {
+                    error = when {
+                        code.length != 6 -> "کد اتصال ۶ رقمی است"
+                        pin.length < 4 -> "رمز حداقل ۴ رقم باشد"
+                        pin != pin2 -> "دو رمز یکی نیستند"
+                        else -> null
+                    }
+                    if (error != null) return@Button
+                    busy = true
+                    scope.launch {
+                        try {
+                            app.pair(code, pin)
+                        } catch (e: ApiException) {
+                            error = if (e.code == 400) "کد نادرست است یا منقضی شده" else "خطای سرور (${e.code})"
+                        } catch (e: Exception) {
+                            error = "اتصال به سرور ممکن نشد. اینترنت را بررسی کنید."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text(if (busy) "در حال اتصال…" else "اتصال") }
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun HomeScreen(state: KidState) {
+        val app = KidApp.get(this)
+        val d = state.decision
+        val policy = state.policy
+        var askTime by remember { mutableStateOf(false) }
+        var askPin by remember { mutableStateOf(false) }
+        var parentMode by remember { mutableStateOf(false) }
+
+        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.combinedClickable(onClick = {}, onLongClick = { askPin = true })) {
+                    Text("سلام ${policy?.childName.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("امروزت این‌شکلیه", style = MaterialTheme.typography.titleLarge)
+                }
+                Text(
+                    if (state.online) "متصل" else "آفلاین",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (state.online) Palette.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (d != null) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    TimeRing(d.remainingMin, d.limitMin, size = 250.dp, stroke = 14.dp, locked = d.lockReason != null, dark = true) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge)
+                            Text("ساعت مونده", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(statusLine(d), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                }
+
+                val limited = policy?.rules?.apps?.filter { it.mode == ir.abrak.core.AppMode.LIMIT }.orEmpty()
+                if (limited.isNotEmpty()) {
+                    Text("اپ‌هات", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(limited) { r ->
+                            val left = d.perAppRemaining[r.pkg] ?: r.limitMin
+                            CardBox(radius = 20.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(state.appLabels[r.pkg] ?: r.label.ifBlank { r.pkg }, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                        Text("${Fa.num(left)} د", style = MaterialTheme.typography.labelMedium, color = Palette.Peach)
+                                    }
+                                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)).background(Palette.NightTrack)) {
+                                        Box(Modifier.fillMaxWidth(if (r.limitMin > 0) left / r.limitMin.toFloat() else 0f).height(6.dp).clip(RoundedCornerShape(99.dp)).background(Palette.Peach))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+
+            Button(
+                { askTime = true }, Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+            ) { Text("درخواست وقت بیشتر") }
+        }
+
+        if (askTime) RequestTimeDialog { askTime = false }
+        if (askPin) PinDialog(onDismiss = { askPin = false }) { ok -> askPin = false; parentMode = ok }
+        if (parentMode) ParentModeDialog(app) { parentMode = false }
+    }
+
+    private fun statusLine(d: ir.abrak.kid.enforce.Decision): String = when (d.lockReason) {
+        ir.abrak.kid.enforce.LockReason.LOCKED -> "گوشی فعلاً قفل است"
+        ir.abrak.kid.enforce.LockReason.SCHEDULE -> "الان زمان ${d.scheduleName ?: "استراحت"} است"
+        ir.abrak.kid.enforce.LockReason.TIME_UP -> "وقت امروز تمام شده"
+        null -> "از ${Fa.duration(d.limitMin)} امروز · درسی‌ها حساب نمی‌شن"
+    }
+
+    companion object {
+        fun lookFor(state: KidState): AbrakLook {
+            val by = state.policy?.birthYear ?: 0
+            val age = if (by > 0) LocalDate.now().year - by else 99
+            return if (age in 1..11) AbrakLook.KID else AbrakLook.TEEN
+        }
+    }
+}
+
+@Composable
+fun RequestTimeDialog(onDone: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val app = KidApp.get(ctx)
+    val scope = rememberCoroutineScope()
+    var minutes by remember { mutableStateOf(30) }
+    var reason by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("چقدر وقت می‌خوای؟") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (m in listOf(15, 30, 60)) {
+                        FilterChip(minutes == m, { minutes = m }, label = { Text("${Fa.num(m)} دقیقه") })
+                    }
+                }
+                OutlinedTextField(reason, { reason = it.take(200) }, label = { Text("برای چی؟ (اختیاری)") }, modifier = Modifier.fillMaxWidth())
+                msg?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    msg = try {
+                        app.requestTime(minutes, reason)
+                        onDone()
+                        null
+                    } catch (e: ApiException) {
+                        if (e.code == 400) "یک درخواست قبلی هنوز جواب نگرفته" else "ارسال نشد"
+                    } catch (e: Exception) {
+                        "اتصال برقرار نیست"
+                    }
+                    busy = false
+                }
+            }) { Text("بفرست") }
+        },
+        dismissButton = { TextButton(onDone) { Text("بی‌خیال") } },
+    )
+}
+
+@Composable
+fun PinDialog(onDismiss: () -> Unit, onResult: (Boolean) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val app = KidApp.get(ctx)
+    var pin by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("رمز والدین") },
+        text = {
+            OutlinedTextField(
+                pin, { pin = Fa.toLatinDigits(it).filter(Char::isDigit).take(8); wrong = false },
+                singleLine = true, isError = wrong, visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                supportingText = { if (wrong) Text("رمز اشتباه است") },
+            )
+        },
+        confirmButton = {
+            TextButton({
+                if (app.store.checkPin(pin)) onResult(true) else {
+                    wrong = true
+                    app.reportAlert("tamper", "رمز والدین روی گوشی اشتباه وارد شد")
+                }
+            }) { Text("ورود") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
+    )
+}
+
+@Composable
+fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var maintenance by remember { mutableStateOf(app.store.maintenance) }
+    var confirmRelease by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("حالت والدین") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("گزینه‌های توسعه‌دهنده (ADB)", Modifier.weight(1f))
+                    Switch(maintenance, {
+                        maintenance = it
+                        app.store.maintenance = it
+                        app.admin.applyHardening()
+                    })
+                }
+                OutlinedButton({ scope.launch { app.refreshPolicy(); app.heartbeat() } }, Modifier.fillMaxWidth()) { Text("همگام‌سازی الان") }
+                OutlinedButton({ confirmRelease = true }, Modifier.fillMaxWidth()) { Text("آزاد کردن گوشی و حذف ابرک") }
+                if (confirmRelease) {
+                    Text("همه محدودیت‌ها برداشته می‌شود و ابرک قابل حذف می‌شود. مطمئنید؟", color = Palette.Peach)
+                    Button({
+                        app.enforcer.releaseAll()
+                        app.admin.release(emptySet())
+                        app.store.clearPairing()
+                        onDone()
+                    }, Modifier.fillMaxWidth()) { Text("بله، آزاد کن") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDone) { Text("بستن") } },
+    )
+}

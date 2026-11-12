@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ابرک</string>
+    <string name="admin_label">ابرک - محافظ گوشی</string>
+    <string name="admin_desc">برای اجرای قوانینی که پدر و مادرت تنظیم کرده‌اند.</string>
+    <string name="channel_guard">ابرک فعال است</string>
+    <string name="channel_alerts">پیام‌های ابرک</string>
+</resources>

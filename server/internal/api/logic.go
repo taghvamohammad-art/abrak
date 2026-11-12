@@ -29,6 +29,7 @@ func (s *Server) today(st *model.State, familyID string) string {
 type Policy struct {
 	Version       int64       `json:"version"`
 	ChildName     string      `json:"child_name"`
+	BirthYear     int         `json:"birth_year,omitempty"` // lets the phone pick the kid or teen theme
 	Timezone      string      `json:"timezone"`
 	Date          string      `json:"date"`            // the date TodayExtraMin applies to
 	TodayExtraMin int         `json:"today_extra_min"` // added to daily limit on Date only
@@ -46,6 +47,7 @@ func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
 	return Policy{
 		Version:       c.PolicyVer,
 		ChildName:     c.Name,
+		BirthYear:     c.BirthYear,
 		Timezone:      tz,
 		Date:          day,
 		TodayExtraMin: c.Adjust[day],

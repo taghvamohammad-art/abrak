@@ -1,0 +1,105 @@
+package ir.abrak.kid
+
+import android.content.Context
+import android.os.SystemClock
+import android.provider.Settings
+import ir.abrak.core.AbrakJson
+import ir.abrak.core.Policy
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+/** Everything ابرک persists. Small, so SharedPreferences is enough. */
+class KidStore(context: Context) {
+    private val ctx = context.applicationContext
+    private val p = ctx.getSharedPreferences("abrak_kid", Context.MODE_PRIVATE)
+
+    var token: String?
+        get() = p.getString("token", null)
+        set(v) = p.edit().putString("token", v).apply()
+
+    var deviceId: String?
+        get() = p.getString("device_id", null)
+        set(v) = p.edit().putString("device_id", v).apply()
+
+    val paired: Boolean get() = token != null
+
+    var policy: Policy?
+        get() = p.getString("policy", null)?.let { runCatching { AbrakJson.decodeFromString(Policy.serializer(), it) }.getOrNull() }
+        set(v) = p.edit().putString("policy", v?.let { AbrakJson.encodeToString(Policy.serializer(), it) }).apply()
+
+    var maintenance: Boolean
+        get() = p.getBoolean("maintenance", false)
+        set(v) = p.edit().putBoolean("maintenance", v).apply()
+
+    /** Apps installed at pairing time; anything newer needs the parent's OK. */
+    var baseline: Set<String>
+        get() = p.getStringSet("baseline", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("baseline", v).apply()
+
+    var suspendedByUs: Set<String>
+        get() = p.getStringSet("suspended", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("suspended", v).apply()
+
+    var reported: Set<String>
+        get() = p.getStringSet("reported", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("reported", v).apply()
+
+    var pendingRequestAt: Long
+        get() = p.getLong("pending_request_at", 0)
+        set(v) = p.edit().putLong("pending_request_at", v).apply()
+
+    // ---- parent PIN (salted SHA-256; only for unlocking settings on the phone) ----
+
+    fun setPin(pin: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        p.edit().putString("pin_salt", salt).putString("pin_hash", hash(salt + pin)).apply()
+    }
+
+    fun checkPin(pin: String): Boolean {
+        val salt = p.getString("pin_salt", null) ?: return false
+        return MessageDigest.isEqual(hash(salt + pin).toByteArray(), (p.getString("pin_hash", "") ?: "").toByteArray())
+    }
+
+    private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    // ---- usage never decreases within a day ----
+
+    fun recordUsed(date: String, minutes: Int): Int {
+        val key = "used_$date"
+        val v = maxOf(p.getInt(key, 0), minutes)
+        val e = p.edit().putInt(key, v)
+        // Drop keys older than today so prefs don't grow forever.
+        p.all.keys.filter { it.startsWith("used_") && it != key }.forEach { e.remove(it) }
+        e.apply()
+        return v
+    }
+
+    // ---- trusted time: server time + monotonic clock, valid until reboot ----
+
+    fun syncTime(serverMs: Long) {
+        p.edit()
+            .putLong("t_server", serverMs)
+            .putLong("t_elapsed", SystemClock.elapsedRealtime())
+            .putInt("t_boot", bootCount())
+            .apply()
+    }
+
+    /** Server-anchored now if synced during this boot, otherwise the system clock. */
+    fun trustedNow(): Long {
+        val server = p.getLong("t_server", 0)
+        if (server > 0 && p.getInt("t_boot", -1) == bootCount()) {
+            val elapsed = SystemClock.elapsedRealtime() - p.getLong("t_elapsed", 0)
+            if (elapsed >= 0) return server + elapsed
+        }
+        return System.currentTimeMillis()
+    }
+
+    private fun bootCount(): Int = runCatching {
+        Settings.Global.getInt(ctx.contentResolver, Settings.Global.BOOT_COUNT)
+    }.getOrDefault(-1)
+
+    fun clearPairing() {
+        p.edit().remove("token").remove("device_id").remove("policy").remove("baseline")
+            .remove("reported").remove("pending_request_at").apply()
+    }
+}

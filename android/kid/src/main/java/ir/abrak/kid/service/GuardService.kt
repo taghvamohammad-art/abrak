@@ -1,0 +1,185 @@
+package ir.abrak.kid.service
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import ir.abrak.core.ApiException
+import ir.abrak.core.Fa
+import ir.abrak.kid.KidApp
+import ir.abrak.kid.R
+import ir.abrak.kid.ui.MainActivity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Always-running foreground service:
+ *  - enforcement tick (15 s screen on / 60 s screen off)
+ *  - live connection to the server (SSE) for instant parent changes
+ *  - heartbeat (1 min screen on / 15 min screen off)
+ *  - update check every 6 h
+ */
+class GuardService : LifecycleService() {
+    private val app get() = KidApp.get(this)
+    private var tickJob: Job? = null
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_PACKAGE_ADDED, Intent.ACTION_PACKAGE_REMOVED -> lifecycleScope.launch {
+                    app.tick()
+                    app.reportApps()
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> lifecycleScope.launch { app.tick(); app.heartbeat() }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        startAsForeground()
+        val screen = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        val pkgs = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this, receiver, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, receiver, pkgs, ContextCompat.RECEIVER_EXPORTED)
+
+        tickJob = lifecycleScope.launch { tickLoop() }
+        lifecycleScope.launch { eventLoop() }
+        lifecycleScope.launch { heartbeatLoop() }
+        lifecycleScope.launch { updateLoop() }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(receiver) }
+        super.onDestroy()
+    }
+
+    private val interactive get() = getSystemService(PowerManager::class.java).isInteractive
+
+    private suspend fun tickLoop() {
+        while (lifecycleScope.isActive) {
+            val d = runCatching { app.tick() }.onFailure { Log.w(TAG, "tick: ${it.message}") }.getOrNull()
+            d?.let { updateNotification(it.remainingMin, it.lockReason != null) }
+            delay(if (interactive) 15_000 else 60_000)
+        }
+    }
+
+    private suspend fun heartbeatLoop() {
+        while (lifecycleScope.isActive) {
+            if (app.store.paired) app.heartbeat()
+            delay(if (interactive) 60_000 else 15 * 60_000)
+        }
+    }
+
+    /** SSE with exponential backoff (5 s … 5 min). */
+    private suspend fun eventLoop() {
+        var backoff = 5_000L
+        while (lifecycleScope.isActive) {
+            if (!app.store.paired) { delay(10_000); continue }
+            try {
+                app.discovery.resolve()
+                val api = app.api() ?: throw IllegalStateException("no server")
+                api.deviceEvents().collect { ev ->
+                    backoff = 5_000L
+                    when (ev.type) {
+                        "policy" -> app.refreshPolicy(ev.version)
+                        "unpaired" -> app.refreshPolicy(Long.MAX_VALUE) // 401 → release
+                    }
+                }
+            } catch (e: ApiException) {
+                if (e.code == 401) app.refreshPolicy(Long.MAX_VALUE)
+            } catch (e: Exception) {
+                Log.w(TAG, "events: ${e.message}")
+            }
+            delay(backoff)
+            backoff = (backoff * 2).coerceAtMost(5 * 60_000L)
+        }
+    }
+
+    private suspend fun updateLoop() {
+        delay(60_000)
+        while (lifecycleScope.isActive) {
+            try {
+                val rel = app.updater.check()
+                if (rel != null) {
+                    val dl = app.updater.download(rel)
+                    Log.i(TAG, "update ${rel.versionName}: ${dl.bytes} bytes (patch=${dl.viaPatch})")
+                    // Silent as device owner; otherwise Android shows its confirm dialog.
+                    app.updater.install(dl.file)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "update: ${e.message}")
+            }
+            delay(6 * 60 * 60_000L)
+        }
+    }
+
+    private fun notification(text: String): Notification {
+        val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, KidApp.CH_GUARD)
+            .setSmallIcon(R.drawable.ic_abrak)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(text)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(pi)
+            .build()
+    }
+
+    private fun startAsForeground() {
+        val n = notification("ابرک فعال است")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+    }
+
+    private var lastText = ""
+    private fun updateNotification(remaining: Int, locked: Boolean) {
+        val text = if (locked) "وقت امروز تمام شده" else "${Fa.duration(remaining)} مانده"
+        if (text == lastText) return
+        lastText = text
+        getSystemService(android.app.NotificationManager::class.java).notify(NOTIF_ID, notification(text))
+    }
+
+    companion object {
+        private const val TAG = "AbrakGuard"
+        private const val NOTIF_ID = 1
+
+        fun start(c: Context) {
+            runCatching { ContextCompat.startForegroundService(c, Intent(c, GuardService::class.java)) }
+                .onFailure { Log.w(TAG, "start: ${it.message}") }
+        }
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        GuardService.start(context)
+    }
+}

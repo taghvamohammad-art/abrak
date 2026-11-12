@@ -327,6 +327,23 @@ func TestDeviceEventStreamGetsPolicyPush(t *testing.T) {
 	}
 }
 
+func TestInstalledAppsReported(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, dtok, _ := e.setupFamily()
+	e.do("PUT", "/api/v1/device/apps", dtok, map[string]any{"apps": []map[string]any{
+		{"package": "com.google.android.youtube", "label": "YouTube"},
+		{"package": "bad pkg", "label": "x"},
+		{"package": "com.google.android.youtube", "label": "dup"},
+	}}, 204, nil)
+	var c struct {
+		Installed []model.InstalledApp `json:"installed"`
+	}
+	e.do("GET", "/api/v1/children/"+cid, ptok, nil, 200, &c)
+	if len(c.Installed) != 1 || c.Installed[0].Label != "YouTube" {
+		t.Fatalf("installed %+v", c.Installed)
+	}
+}
+
 func TestStorePersists(t *testing.T) {
 	dir := t.TempDir()
 	st, _ := store.Open(filepath.Join(dir, "state.json"))

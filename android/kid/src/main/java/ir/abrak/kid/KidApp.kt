@@ -1,0 +1,251 @@
+package ir.abrak.kid
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.BatteryManager
+import android.os.Build
+import android.util.Log
+import ir.abrak.core.ApiException
+import ir.abrak.core.DeviceApi
+import ir.abrak.core.Discovery
+import ir.abrak.core.Heartbeat
+import ir.abrak.core.Policy
+import ir.abrak.core.Updater
+import ir.abrak.kid.admin.Admin
+import ir.abrak.kid.enforce.AppCatalog
+import ir.abrak.kid.enforce.Decision
+import ir.abrak.kid.enforce.Enforcer
+import ir.abrak.kid.enforce.PolicyEngine
+import ir.abrak.kid.enforce.UsageTracker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class KidState(
+    val paired: Boolean = false,
+    val policy: Policy? = null,
+    val decision: Decision? = null,
+    val ownerMode: Boolean = false,
+    val usageAccess: Boolean = false,
+    val online: Boolean = false,
+    val appLabels: Map<String, String> = emptyMap(),
+)
+
+/** Application singleton: wiring plus the evaluate → enforce → report cycle. */
+class KidApp : Application() {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    lateinit var store: KidStore
+    lateinit var discovery: Discovery
+    lateinit var admin: Admin
+    lateinit var catalog: AppCatalog
+    lateinit var tracker: UsageTracker
+    lateinit var enforcer: Enforcer
+    lateinit var updater: Updater
+
+    private val _state = MutableStateFlow(KidState())
+    val state: StateFlow<KidState> = _state
+    private val cycle = Mutex()
+
+    override fun onCreate() {
+        super.onCreate()
+        store = KidStore(this)
+        discovery = Discovery(this)
+        admin = Admin(this)
+        catalog = AppCatalog(this)
+        tracker = UsageTracker(this)
+        enforcer = Enforcer(this, store, admin)
+        val versionCode = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, 0).versionCode
+        }.getOrDefault(0)
+        updater = Updater(this, versionCode) { discovery.current }
+        createChannels()
+        _state.value = KidState(paired = store.paired, policy = store.policy, ownerMode = admin.isOwner)
+    }
+
+    fun api(): DeviceApi? {
+        val s = discovery.current ?: return null
+        return DeviceApi(s, store.token)
+    }
+
+    val zone: ZoneId
+        get() = runCatching { ZoneId.of(store.policy?.timezone ?: "Asia/Tehran") }.getOrDefault(ZoneId.of("Asia/Tehran"))
+
+    fun today(): LocalDate = Instant.ofEpochMilli(store.trustedNow()).atZone(zone).toLocalDate()
+
+    /** One enforcement cycle. Cheap; runs every 15 s while the screen is on. */
+    suspend fun tick(): Decision? = cycle.withLock {
+        val policy = store.policy
+        val owner = admin.isOwner
+        val access = tracker.hasPermission()
+        if (!store.paired || policy == null) {
+            _state.value = _state.value.copy(paired = store.paired, ownerMode = owner, usageAccess = access)
+            return null
+        }
+        val nowMs = store.trustedNow()
+        val now = Instant.ofEpochMilli(nowMs).atZone(zone)
+        val start = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        val usage = if (access) tracker.today(start, System.currentTimeMillis()) else UsageTracker.Usage(emptyMap(), null)
+
+        val apps = catalog.launchable()
+        val launchable = apps.map { it.pkg }.toSet()
+        val essentials = catalog.essentials()
+        val unapproved = if (store.baseline.isEmpty()) emptySet() else launchable - store.baseline
+        var d = PolicyEngine.evaluate(policy, now.toLocalDateTime(), usage.minutes, launchable, essentials, catalog.vpnApps(), unapproved)
+
+        // Never give minutes back within a day (reinstall, cleared stats).
+        val used = store.recordUsed(d.date.toString(), d.usedMin)
+        if (used > d.usedMin) {
+            val remaining = (d.limitMin - used).coerceAtLeast(0)
+            d = d.copy(usedMin = used, remainingMin = remaining)
+            if (remaining == 0 && d.lockReason == null) {
+                d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials -
+                    policy.rules.apps.filter { it.mode == ir.abrak.core.AppMode.ALWAYS }.map { it.pkg }.toSet()))
+            }
+        }
+        // Fail closed: without usage access we can't count, so treat time as used up.
+        if (!access && d.lockReason == null) {
+            d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials))
+        }
+
+        enforcer.apply(d, usage.foreground)
+        reportNewThings(unapproved, catalog.vpnApps(), policy)
+        lastUsage = usage
+        _state.value = KidState(
+            paired = true, policy = policy, decision = d, ownerMode = owner, usageAccess = access,
+            online = _state.value.online, appLabels = apps.associate { it.pkg to it.label },
+        )
+        d
+    }
+
+    @Volatile
+    private var lastUsage: UsageTracker.Usage? = null
+
+    private fun reportNewThings(unapproved: Set<String>, vpn: Set<String>, policy: Policy) {
+        val known = policy.rules.apps.map { it.pkg }.toSet()
+        val fresh = (unapproved.filter { it !in known } + vpn).filter { it !in store.reported }
+        if (fresh.isEmpty()) return
+        store.reported = store.reported + fresh
+        for (pkg in fresh) {
+            val type = if (pkg in vpn) "vpn_app_detected" else "app_installed"
+            reportAlert(type, "${catalog.label(pkg)} ($pkg)")
+        }
+        scope.launch { reportApps() }
+    }
+
+    suspend fun reportApps() {
+        runCatching { api()?.reportApps(catalog.launchable()) }.onFailure { Log.w(TAG, "report apps: ${it.message}") }
+    }
+
+    fun reportAlert(type: String, detail: String) {
+        if (!store.paired) return
+        scope.launch {
+            runCatching { api()?.alert(type, detail) }.onFailure { Log.w(TAG, "alert $type: ${it.message}") }
+        }
+    }
+
+    /** Fetch the policy if the server has a newer version. */
+    suspend fun refreshPolicy(serverVersion: Long? = null) {
+        val cur = store.policy?.version ?: 0
+        if (serverVersion != null && serverVersion <= cur) return
+        val api = api() ?: return
+        try {
+            val p = api.policy()
+            store.policy = p
+            store.syncTime(p.serverTime)
+            tick()
+        } catch (e: ApiException) {
+            if (e.code == 401) unpaired()
+        }
+    }
+
+    suspend fun heartbeat() {
+        val api = api() ?: return
+        val policy = store.policy ?: return
+        val d = _state.value.decision
+        val usage = lastUsage
+        val battery = getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        try {
+            val r = api.heartbeat(
+                Heartbeat(
+                    policyVersion = policy.version,
+                    date = (d?.date ?: today()).toString(),
+                    usedMin = d?.usedMin ?: 0,
+                    apps = usage?.minutes ?: emptyMap(),
+                    foreground = usage?.foreground ?: "",
+                    battery = battery,
+                    permissionsOk = tracker.hasPermission() && admin.isAdmin,
+                    deviceTime = System.currentTimeMillis(),
+                    appVersion = versionCode(),
+                    mode = if (admin.isOwner) "full" else "light",
+                ),
+            )
+            store.syncTime(r.serverTime)
+            _state.value = _state.value.copy(online = true)
+            if (r.policyVersion > policy.version) refreshPolicy(r.policyVersion)
+        } catch (e: ApiException) {
+            if (e.code == 401) unpaired()
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(online = false)
+            Log.w(TAG, "heartbeat: ${e.message}")
+            // Maybe the server moved: re-run discovery for the next attempt.
+            runCatching { discovery.resolve() }
+        }
+    }
+
+    /** Parent removed this phone on the server: release the phone. */
+    private suspend fun unpaired() {
+        Log.w(TAG, "device was unpaired by the parent")
+        enforcer.releaseAll()
+        store.clearPairing()
+        _state.value = KidState(paired = false, ownerMode = admin.isOwner)
+    }
+
+    suspend fun pair(code: String, pin: String) {
+        val server = discovery.resolve()
+        val r = DeviceApi(server, null).pair(code, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.SDK_INT, if (admin.isOwner) "full" else "light")
+        store.token = r.token
+        store.deviceId = r.deviceId
+        store.policy = r.policy
+        store.syncTime(r.policy.serverTime)
+        store.setPin(pin)
+        store.baseline = catalog.launchable().map { it.pkg }.toSet()
+        store.reported = emptySet()
+        admin.applyHardening()
+        reportApps()
+        tick()
+    }
+
+    suspend fun requestTime(minutes: Int, reason: String) {
+        api()?.requestTime(minutes, reason) ?: throw java.io.IOException("سرور در دسترس نیست")
+        store.pendingRequestAt = System.currentTimeMillis()
+    }
+
+    fun versionCode(): Int = runCatching {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionCode
+    }.getOrDefault(0)
+
+    private fun createChannels() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_GUARD, getString(R.string.channel_guard), NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(NotificationChannel(CH_ALERTS, getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
+    }
+
+    companion object {
+        const val TAG = "Abrak"
+        const val CH_GUARD = "guard"
+        const val CH_ALERTS = "alerts"
+        fun get(c: Context): KidApp = c.applicationContext as KidApp
+    }
+}

@@ -1,0 +1,6 @@
+# Copy to keys.properties (git-ignored) or provide the same names as
+# environment variables in CI. Public keys only — never private keys here.
+ABRAK_DISCOVERY_PUBKEY=base64-of-discovery.pub
+ABRAK_UPDATE_PUBKEY=base64-of-update.pub
+ABRAK_DISCOVERY_URLS=https://raw.githubusercontent.com/taghvamohammad-art/abrak-config/main/discovery.json,https://cdn.jsdelivr.net/gh/taghvamohammad-art/abrak-config@main/discovery.json
+ABRAK_UPDATE_INDEX_URL=https://raw.githubusercontent.com/taghvamohammad-art/abrak-config/main/updates/index.json

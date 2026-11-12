@@ -87,6 +87,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/device/heartbeat", s.device(s.handleHeartbeat))
 	m.HandleFunc("POST /api/v1/device/requests", s.device(s.handleDeviceRequest))
 	m.HandleFunc("POST /api/v1/device/alerts", s.device(s.handleDeviceAlert))
+	m.HandleFunc("PUT /api/v1/device/apps", s.device(s.handleDeviceApps))
 	m.HandleFunc("GET /api/v1/device/events", s.device(s.handleDeviceEvents))
 
 	// Updates (public; the index is signed and files are content-addressed).

@@ -272,6 +272,47 @@ func (s *Server) handleDeviceAlert(w http.ResponseWriter, r *http.Request, d mod
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// PUT /api/v1/device/apps {apps:[{package,label,system}]} — full list of
+// launchable apps, sent after pairing and whenever an app is (un)installed.
+func (s *Server) handleDeviceApps(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var in struct {
+		Apps []model.InstalledApp `json:"apps"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if len(in.Apps) > 1000 {
+		writeErr(w, http.StatusBadRequest, "too many apps")
+		return
+	}
+	apps := make([]model.InstalledApp, 0, len(in.Apps))
+	seen := map[string]bool{}
+	for _, a := range in.Apps {
+		if !pkgRe.MatchString(a.Package) || seen[a.Package] {
+			continue
+		}
+		seen[a.Package] = true
+		apps = append(apps, model.InstalledApp{Package: a.Package, Label: truncate(strings.TrimSpace(a.Label), 60), System: a.System})
+	}
+	var familyID string
+	err := s.st.Update(func(st *model.State) error {
+		c := st.Children[d.ChildID]
+		if c == nil {
+			return errNotFound
+		}
+		familyID = c.FamilyID
+		c.Installed = apps
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	s.hub.PublishFamily(familyID, Event{Type: "status", ChildID: d.ChildID})
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleDeviceEvents(w http.ResponseWriter, r *http.Request, d model.Device) {
 	var ver int64
 	s.st.View(func(st *model.State) error {

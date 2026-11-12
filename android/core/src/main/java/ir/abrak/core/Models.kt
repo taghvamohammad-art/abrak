@@ -1,0 +1,234 @@
+package ir.abrak.core
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Shared JSON settings: tolerant of fields added by newer servers. */
+val AbrakJson = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    encodeDefaults = true
+    coerceInputValues = true // Go encodes empty slices as null
+}
+
+// ---- rules / policy (mirror of server/internal/model) ----
+
+@Serializable
+data class Schedule(
+    val name: String = "",
+    val kind: String = "custom",
+    val days: List<Int> = emptyList(),
+    val start: String,
+    val end: String,
+)
+
+object AppMode {
+    const val ALLOW = "allow"
+    const val LIMIT = "limit"
+    const val BLOCK = "block"
+    const val ALWAYS = "always"
+}
+
+@Serializable
+data class AppRule(
+    @SerialName("package") val pkg: String,
+    val label: String = "",
+    val mode: String = AppMode.ALLOW,
+    @SerialName("limit_min") val limitMin: Int = 0,
+)
+
+@Serializable
+data class Rules(
+    @SerialName("daily_limit_min") val dailyLimitMin: Int = 180,
+    val schedules: List<Schedule> = emptyList(),
+    val apps: List<AppRule> = emptyList(),
+    val locked: Boolean = false,
+    @SerialName("internet_blocked") val internetBlocked: Boolean = false,
+    @SerialName("approve_new_apps") val approveNewApps: Boolean = true,
+    @SerialName("block_vpn_apps") val blockVpnApps: Boolean = true,
+)
+
+@Serializable
+data class Policy(
+    val version: Long,
+    @SerialName("child_name") val childName: String = "",
+    @SerialName("birth_year") val birthYear: Int = 0,
+    val timezone: String = "Asia/Tehran",
+    val date: String,
+    @SerialName("today_extra_min") val todayExtraMin: Int = 0,
+    val rules: Rules = Rules(),
+    @SerialName("server_time") val serverTime: Long = 0,
+)
+
+// ---- parent API ----
+
+@Serializable
+data class DeviceSummary(
+    val id: String,
+    val model: String = "",
+    val mode: String = "",
+    val online: Boolean = false,
+    @SerialName("last_seen") val lastSeen: String = "",
+    @SerialName("policy_applied") val policyApplied: Boolean = false,
+    val foreground: String = "",
+    val battery: Int = -1,
+    @SerialName("permissions_ok") val permissionsOk: Boolean = true,
+    @SerialName("app_version") val appVersion: Int = 0,
+)
+
+@Serializable
+data class ChildSummary(
+    val id: String,
+    val name: String,
+    @SerialName("birth_year") val birthYear: Int = 0,
+    @SerialName("limit_min") val limitMin: Int = 0,
+    @SerialName("used_min") val usedMin: Int = 0,
+    @SerialName("remaining_min") val remainingMin: Int = 0,
+    val locked: Boolean = false,
+    @SerialName("internet_blocked") val internetBlocked: Boolean = false,
+    @SerialName("policy_version") val policyVersion: Long = 0,
+    val devices: List<DeviceSummary> = emptyList(),
+)
+
+@Serializable
+data class InstalledApp(
+    @SerialName("package") val pkg: String,
+    val label: String = "",
+    val system: Boolean = false,
+)
+
+@Serializable
+data class ChildDetail(
+    val id: String,
+    val name: String,
+    @SerialName("birth_year") val birthYear: Int = 0,
+    @SerialName("limit_min") val limitMin: Int = 0,
+    @SerialName("used_min") val usedMin: Int = 0,
+    @SerialName("remaining_min") val remainingMin: Int = 0,
+    val locked: Boolean = false,
+    @SerialName("internet_blocked") val internetBlocked: Boolean = false,
+    @SerialName("policy_version") val policyVersion: Long = 0,
+    val devices: List<DeviceSummary> = emptyList(),
+    val rules: Rules = Rules(),
+    val installed: List<InstalledApp> = emptyList(),
+    @SerialName("today_apps") val todayApps: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
+data class TimeRequest(
+    val id: String,
+    @SerialName("child_id") val childId: String,
+    val minutes: Int,
+    val reason: String = "",
+    val status: String,
+    val granted: Int = 0,
+    val created: String = "",
+)
+
+@Serializable
+data class Alert(
+    val id: String,
+    @SerialName("child_id") val childId: String,
+    val type: String,
+    val detail: String = "",
+    val created: String = "",
+    val acked: Boolean = false,
+)
+
+@Serializable
+data class Family(val id: String, val name: String = "", val timezone: String = "Asia/Tehran")
+
+@Serializable
+data class FamilyOverview(
+    val family: Family,
+    val children: List<ChildSummary> = emptyList(),
+    @SerialName("pending_requests") val pendingRequests: List<TimeRequest> = emptyList(),
+    @SerialName("unacked_alerts") val unackedAlerts: Int = 0,
+)
+
+@Serializable
+data class RegisterResponse(
+    val token: String,
+    @SerialName("parent_id") val parentId: String,
+    @SerialName("family_id") val familyId: String,
+)
+
+@Serializable
+data class PairingCode(val code: String, val expires: String)
+
+// ---- device API ----
+
+@Serializable
+data class PairResponse(
+    val token: String,
+    @SerialName("device_id") val deviceId: String,
+    val policy: Policy,
+)
+
+@Serializable
+data class Heartbeat(
+    @SerialName("policy_version") val policyVersion: Long,
+    val date: String,
+    @SerialName("used_min") val usedMin: Int,
+    val apps: Map<String, Int>,
+    val foreground: String = "",
+    val battery: Int = -1,
+    @SerialName("permissions_ok") val permissionsOk: Boolean,
+    @SerialName("device_time") val deviceTime: Long,
+    @SerialName("app_version") val appVersion: Int,
+    val mode: String,
+)
+
+@Serializable
+data class HeartbeatResponse(
+    @SerialName("server_time") val serverTime: Long,
+    @SerialName("policy_version") val policyVersion: Long,
+)
+
+@Serializable
+data class ServerEvent(val type: String, val version: Long = 0, @SerialName("child_id") val childId: String = "")
+
+// ---- signed files ----
+
+@Serializable
+data class Envelope(val payload: String, val sig: String, @SerialName("key_id") val keyId: String = "")
+
+@Serializable
+data class DiscoveryServer(val url: String, val pin: String)
+
+@Serializable
+data class DiscoveryPayload(
+    val v: Int,
+    @SerialName("issued_at") val issuedAt: Long,
+    val servers: List<DiscoveryServer>,
+)
+
+@Serializable
+data class UpdateFile(val url: String, val sha256: String, val size: Long)
+
+@Serializable
+data class UpdatePatch(
+    @SerialName("from_version_code") val fromVersionCode: Int,
+    @SerialName("from_sha256") val fromSha256: String,
+    val url: String,
+    val sha256: String,
+    val size: Long,
+)
+
+@Serializable
+data class UpdateRelease(
+    @SerialName("version_code") val versionCode: Int,
+    @SerialName("version_name") val versionName: String = "",
+    @SerialName("min_sdk") val minSdk: Int = 26,
+    val notes: String = "",
+    val apk: UpdateFile,
+    val patches: List<UpdatePatch> = emptyList(),
+)
+
+@Serializable
+data class UpdateIndex(
+    val v: Int,
+    @SerialName("issued_at") val issuedAt: Long,
+    val apps: Map<String, UpdateRelease> = emptyMap(),
+)

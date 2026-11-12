@@ -77,6 +77,7 @@ Every change to a child increments `policy_version` and pushes `{"type":"policy"
 | POST | /api/v1/device/heartbeat | see below | → `{server_time,policy_version}` |
 | POST | /api/v1/device/requests | `{minutes:5..240,reason}` | one pending request at a time |
 | POST | /api/v1/device/alerts | `{type,detail}` | tamper and other events |
+| PUT | /api/v1/device/apps | `{apps:[{package,label,system}]}` | launchable apps, for the parent's rules screen |
 | GET | /api/v1/device/events | | SSE; first event carries the current version |
 
 A `401` on any device call means the device was unpaired.
