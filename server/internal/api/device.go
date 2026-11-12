@@ -50,7 +50,9 @@ func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
 			Model: truncate(in.Model, 80), Android: in.Android, Mode: in.Mode,
 			Created: now, LastSeen: now,
 		}
-		d.Status.PermissionsOK = true
+		// Unknown until the first heartbeat: the phone usually pairs before the
+		// parent grants usage access, and that must not raise "permissions revoked".
+		d.Status.PermissionsOK = false
 		st.Devices[d.ID] = &d
 		policy = s.buildPolicy(st, c)
 		familyID = c.FamilyID

@@ -255,18 +255,33 @@ func TestOtherFamilyIsolated(t *testing.T) {
 func TestClockSkewAndPermissionAlerts(t *testing.T) {
 	e := newEnv(t)
 	ptok, _, dtok, _ := e.setupFamily()
-	e.do("POST", "/api/v1/device/heartbeat", dtok, map[string]any{
-		"policy_version": 1, "date": "2026-11-12", "used_min": 1, "permissions_ok": false,
-		"device_time": e.clk.Now().Add(-3 * time.Hour).UnixMilli(),
-	}, 200, nil)
-	var alerts []model.Alert
-	e.do("GET", "/api/v1/alerts", ptok, nil, 200, &alerts)
-	types := map[string]bool{}
-	for _, a := range alerts {
-		types[a.Type] = true
+	alertTypes := func() map[string]int {
+		var alerts []model.Alert
+		e.do("GET", "/api/v1/alerts", ptok, nil, 200, &alerts)
+		types := map[string]int{}
+		for _, a := range alerts {
+			types[a.Type]++
+		}
+		return types
 	}
-	if !types["clock_changed"] || !types["permissions_revoked"] {
-		t.Fatalf("alerts %v", types)
+	hb := func(ok bool, skew time.Duration) {
+		e.do("POST", "/api/v1/device/heartbeat", dtok, map[string]any{
+			"policy_version": 1, "date": "2026-11-12", "used_min": 1, "permissions_ok": ok,
+			"device_time": e.clk.Now().Add(skew).UnixMilli(),
+		}, 200, nil)
+	}
+
+	// Right after pairing the parent hasn't granted usage access yet: no alert.
+	hb(false, -3*time.Hour)
+	if types := alertTypes(); types["clock_changed"] != 1 || types["permissions_revoked"] != 0 {
+		t.Fatalf("after first heartbeat: %v", types)
+	}
+	// Once permissions were seen working, losing them is reported (once).
+	hb(true, 0)
+	hb(false, 0)
+	hb(false, 0)
+	if types := alertTypes(); types["permissions_revoked"] != 1 {
+		t.Fatalf("after revoke: %v", types)
 	}
 }
 

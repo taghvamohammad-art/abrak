@@ -69,6 +69,12 @@ class AppCatalog(context: Context) {
             .toSet()
     }
 
+    /** Preinstalled by the phone maker (e.g. Samsung "Secure Wi-Fi"), not something the child added. */
+    fun isPreinstalled(pkg: String): Boolean = runCatching {
+        @Suppress("DEPRECATION")
+        pm.getApplicationInfo(pkg, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
+    }.getOrDefault(false)
+
     fun label(pkg: String): String = runCatching {
         @Suppress("DEPRECATION")
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()

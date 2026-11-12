@@ -133,7 +133,9 @@ class KidApp : Application() {
 
     private fun reportNewThings(unapproved: Set<String>, vpn: Set<String>, policy: Policy) {
         val known = policy.rules.apps.map { it.pkg }.toSet()
-        val fresh = (unapproved.filter { it !in known } + vpn).filter { it !in store.reported }
+        // Preinstalled VPN apps are still blocked by the policy, but they aren't news to the parent.
+        val fresh = (unapproved.filter { it !in known } + vpn.filter { !catalog.isPreinstalled(it) })
+            .filter { it !in store.reported }
         if (fresh.isEmpty()) return
         store.reported = store.reported + fresh
         for (pkg in fresh) {
@@ -214,13 +216,16 @@ class KidApp : Application() {
     suspend fun pair(code: String, pin: String) {
         val server = discovery.resolve()
         val r = DeviceApi(server, null).pair(code, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.SDK_INT, if (admin.isOwner) "full" else "light")
-        store.token = r.token
-        store.deviceId = r.deviceId
-        store.policy = r.policy
-        store.syncTime(r.policy.serverTime)
-        store.setPin(pin)
+        // Reset per-pairing state *before* the token makes the phone count as
+        // paired: the guard service ticks in parallel and would otherwise report
+        // the same apps once now and again after this reset.
         store.baseline = catalog.launchable().map { it.pkg }.toSet()
         store.reported = emptySet()
+        store.setPin(pin)
+        store.policy = r.policy
+        store.syncTime(r.policy.serverTime)
+        store.deviceId = r.deviceId
+        store.token = r.token
         admin.applyHardening()
         reportApps()
         tick()
