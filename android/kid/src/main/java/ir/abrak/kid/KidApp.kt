@@ -174,7 +174,15 @@ class KidApp : Application() {
             tick()
         } catch (e: ApiException) {
             if (e.code == 401) unpaired()
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "policy: ${e.message}")
+            return
         }
+        // Tell the server right away that the new rules are in force, so the
+        // parent app stops showing "در راه" without waiting for the regular
+        // heartbeat (up to 15 minutes while the screen is off).
+        heartbeat()
     }
 
     suspend fun heartbeat() {
