@@ -172,7 +172,7 @@ func (s *Server) handleFamily(w http.ResponseWriter, r *http.Request, p model.Pa
 		out.Parents = []ParentInfo{}
 		for _, x := range st.Parents {
 			if x.FamilyID == p.FamilyID {
-				out.Parents = append(out.Parents, ParentInfo{ID: x.ID, Name: x.Name, Created: x.Created})
+				out.Parents = append(out.Parents, ParentInfo{ID: x.ID, Name: x.Name, Created: x.Created, owner: x.Owner})
 			}
 		}
 		for _, c := range st.Children {
@@ -194,7 +194,17 @@ func (s *Server) handleFamily(w http.ResponseWriter, r *http.Request, p model.Pa
 		return nil
 	})
 	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Name < out.Children[j].Name })
-	sort.Slice(out.Parents, func(i, j int) bool { return out.Parents[i].Created.Before(out.Parents[j].Created) })
+	// The server owner first, then by joining time (ID breaks ties within one instant).
+	sort.Slice(out.Parents, func(i, j int) bool {
+		a, b := out.Parents[i], out.Parents[j]
+		if a.owner != b.owner {
+			return a.owner
+		}
+		if !a.Created.Equal(b.Created) {
+			return a.Created.Before(b.Created)
+		}
+		return a.ID < b.ID
+	})
 	sort.Slice(out.Requests, func(i, j int) bool { return out.Requests[i].Created.Before(out.Requests[j].Created) })
 	writeJSON(w, http.StatusOK, out)
 }
