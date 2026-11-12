@@ -24,10 +24,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,6 +50,8 @@ fun TimeRing(
     stroke: Dp = 18.dp,
     locked: Boolean = false,
     dark: Boolean = false,
+    /** Thin dotted inner circle from the teen home mockup. */
+    dotted: Boolean = false,
     center: @Composable () -> Unit = {},
 ) {
     val ratio = if (limitMin <= 0) 0f else (remainingMin.toFloat() / limitMin).coerceIn(0f, 1f)
@@ -74,6 +80,12 @@ fun TimeRing(
             val inset = sw / 2
             val arcSize = Size(this.size.width - sw, this.size.height - sw)
             drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(sw))
+            if (dotted) {
+                val r = this.size.minDimension / 2 - sw - 12.dp.toPx()
+                drawCircle(
+                    track, r, style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 8.dp.toPx()))),
+                )
+            }
             if (anim > 0f) {
                 // RTL-friendly: the ring empties counter-clockwise from the top.
                 drawArc(color, -90f, -360f * anim, false, Offset(inset, inset), arcSize, style = Stroke(sw, cap = StrokeCap.Round))
@@ -103,7 +115,7 @@ fun UsageBar(label: String, value: String, fraction: Float, color: Color, track:
 @Composable
 fun Chip(text: String, fg: Color, bg: Color) {
     Text(
-        text, color = fg, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+        text, color = fg, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
         modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
         textAlign = TextAlign.Center,
     )
@@ -112,6 +124,9 @@ fun Chip(text: String, fg: Color, bg: Color) {
 /** ابرک, the sleepy cloud (original drawing from the mockup). */
 @Composable
 fun Mascot(modifier: Modifier = Modifier, sleeping: Boolean = true) {
+    val zColor = Palette.Moon
+    val measurer = rememberTextMeasurer()
+    val zStyle = MaterialTheme.typography.titleLarge
     Canvas(modifier.size(220.dp, 160.dp)) {
         val sx = size.width / 220f
         val sy = size.height / 160f
@@ -140,6 +155,10 @@ fun Mascot(modifier: Modifier = Modifier, sleeping: Boolean = true) {
         drawOval(Palette.Blush, topLeft = p(45f, 101f), size = Size(18f * sx, 10f * sy))
         drawOval(Palette.Blush, topLeft = p(131f, 101f), size = Size(18f * sx, 10f * sy))
         drawArc(Palette.Sky, 0f, 180f, false, p(90f, 103f), Size(12f * sx, 9f * sy), style = Stroke(3.5f * sx, cap = StrokeCap.Round))
+        if (sleeping) {
+            drawText(measurer, "z", p(172f, 18f), zStyle.copy(color = zColor, fontSize = (18f * sx / density).sp, fontWeight = FontWeight.ExtraBold))
+            drawText(measurer, "z", p(190f, 4f), zStyle.copy(color = zColor.copy(alpha = 0.7f), fontSize = (13f * sx / density).sp, fontWeight = FontWeight.ExtraBold))
+        }
     }
 }
 

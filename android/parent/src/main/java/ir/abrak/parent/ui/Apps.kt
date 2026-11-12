@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.AppMode
 import ir.abrak.core.AppRule
@@ -133,7 +135,10 @@ fun AppsScreen(app: ParentApp, id: String, back: () -> Unit) {
                     topStart = if (i == 0) r else 0.dp, topEnd = if (i == 0) r else 0.dp,
                     bottomStart = if (i == shown.lastIndex) r else 0.dp, bottomEnd = if (i == shown.lastIndex) r else 0.dp,
                 )
-                AppRow(e, Modifier.clip(shape).background(MaterialTheme.colorScheme.surface).clickable(enabled = !actions.busy) { editing = e })
+                Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.surface)) {
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Color(0xFFEEF0F4))
+                    AppRow(e, Modifier.clickable(enabled = !actions.busy) { editing = e })
+                }
             }
         }
     }
@@ -161,12 +166,12 @@ private fun AppRow(e: AppEntry, modifier: Modifier) {
         else -> Palette.VioletSoft to Palette.Violet
     }
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Avatar(e.label, bg, fg)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(e.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.label, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val what = when (e.mode) {
                 AppMode.LIMIT -> "${Fa.duration(e.rule?.limitMin ?: 0)} در روز"
                 AppMode.ALWAYS -> "از زمان روزانه کم نمی‌شه"

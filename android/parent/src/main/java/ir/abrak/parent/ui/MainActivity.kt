@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.horizontalScroll
@@ -156,18 +158,20 @@ private fun Navigator(app: ParentApp, state: ParentState) {
 private fun BottomBar(tab: Int, onTab: (Int) -> Unit) {
     val tabs = listOf("خانه" to R.drawable.ic_home, "گزارش" to R.drawable.ic_chart, "قوانین" to R.drawable.ic_grid, "تنظیمات" to R.drawable.ic_gear)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surface).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp, top = 6.dp).height(68.dp)
+            .clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surface),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         tabs.forEachIndexed { i, (label, icon) ->
             val on = i == tab
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { onTab(i) }.padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onTab(i) }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Palette.Ink else Color.Transparent).padding(horizontal = 16.dp, vertical = 6.dp),
-                ) { Icon(painterResource(icon), null, tint = if (on) Color.White else Palette.Sub) }
+                    Modifier.size(44.dp, 30.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Palette.Ink else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(icon), null, Modifier.size(if (on) 18.dp else 20.dp), tint = if (on) Color.White else Palette.Sub) }
                 Text(label, style = if (on) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall, color = if (on) Palette.Ink else Palette.Sub)
             }
         }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +33,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.ChildDetail
 import ir.abrak.core.ChildSummary
@@ -74,14 +77,14 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
     }
 
     LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(Fa.dateTitle(LocalDate.now()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Format.greeting(LocalTime.now().hour), style = MaterialTheme.typography.headlineLarge)
+                    Text(Format.greeting(LocalTime.now().hour), style = MaterialTheme.typography.headlineMedium)
                 }
                 SquareButton(R.drawable.ic_bell, "هشدارها", { go(Screen.Alerts) }, dot = (o?.unackedAlerts ?: 0) > 0)
             }
@@ -112,7 +115,7 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
 
         item {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("بچه‌ها", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text("بچه‌ها", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), modifier = Modifier.weight(1f))
                 Text(
                     "افزودن", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { addChild = true }.padding(8.dp),
@@ -177,22 +180,22 @@ private fun RequestCard(q: TimeRequest, child: String, busy: Boolean, onApprove:
     CardBox(Modifier.fillMaxWidth(), color = Palette.Cream) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(child, Palette.Orange, Color.White)
+                Avatar(child, Palette.Orange, Color.White, size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("$child ${Fa.duration(q.minutes)} وقت بیشتر خواسته", style = MaterialTheme.typography.titleMedium)
+                    Text("$child ${Fa.duration(q.minutes)} وقت بیشتر خواسته", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp))
                     val reason = if (q.reason.isBlank()) "" else "«${q.reason}» · "
-                    Text(reason + Format.ago(q.created), style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText)
+                    Text(reason + Format.ago(q.created), style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = Palette.OrangeText)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PrimaryButton("تأیید ${Fa.duration(q.minutes)}", { onApprove(q.minutes) }, Modifier.weight(1f), enabled = !busy)
+                PrimaryButton("تأیید ${Fa.duration(q.minutes)}", { onApprove(q.minutes) }, Modifier.weight(1f), enabled = !busy, height = 44, radius = 14)
                 // Offer a smaller grant when it makes sense.
                 val less = if (q.minutes > 30) 30 else if (q.minutes > 15) 15 else 0
                 if (less > 0) {
                     Text(
                         Fa.duration(less), style = MaterialTheme.typography.labelLarge, color = Palette.Ink,
-                        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White)
-                            .clickable(enabled = !busy) { onApprove(less) }.padding(horizontal = 18.dp, vertical = 16.dp),
+                        modifier = Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+                            .clickable(enabled = !busy) { onApprove(less) }.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
                 TextButton(onDeny, enabled = !busy) { Text("رد", color = Palette.OrangeText, style = MaterialTheme.typography.labelLarge) }
@@ -205,12 +208,12 @@ private fun RequestCard(q: TimeRequest, child: String, busy: Boolean, onApprove:
 private fun ChildCard(c: ChildSummary, detail: ChildDetail?, onClick: () -> Unit) {
     CardBox(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TimeRing(c.remainingMin, c.limitMin, size = 92.dp, stroke = 10.dp, locked = c.locked) {
-                Text(Fa.clock(c.remainingMin), style = MaterialTheme.typography.titleLarge)
+            TimeRing(c.remainingMin, c.limitMin, size = 88.dp, stroke = 10.dp, locked = c.locked || c.fullLock) {
+                Text(Fa.clock(c.remainingMin), style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(c.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(c.name, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     StatusChip(c)
                 }
                 Text(
@@ -224,9 +227,9 @@ private fun ChildCard(c: ChildSummary, detail: ChildDetail?, onClick: () -> Unit
                     dev.foreground.isBlank() -> "الان: صفحه خاموش"
                     else -> "الان: ${detail?.let { appLabels(it)[dev.foreground] } ?: dev.foreground.substringAfterLast('.')}"
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(16.dp), tint = Palette.Sub)
-                    Text(now, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(14.dp), tint = Palette.Sub)
+                    Text(now, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -252,11 +255,11 @@ fun StatusChip(c: ChildSummary) {
 @Composable
 private fun InfoTile(icon: Int, label: String, value: String, dark: Boolean, modifier: Modifier = Modifier, warn: Boolean = false, onClick: () -> Unit) {
     val fg = if (dark) Color.White else Palette.Ink
-    CardBox(modifier.clip(RoundedCornerShape(26.dp)).clickable(onClick = onClick), color = if (dark) Palette.Ink else MaterialTheme.colorScheme.surface) {
+    CardBox(modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick), color = if (dark) Palette.Ink else MaterialTheme.colorScheme.surface, radius = 22.dp) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(icon), null, tint = if (dark) Palette.Lilac else if (warn) Palette.Orange else Palette.Indigo)
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (dark) Color(0xFFD5DBF5) else Palette.Sub)
-            Text(value, style = MaterialTheme.typography.titleLarge, color = if (warn) Palette.OrangeText else fg, maxLines = 1)
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (dark) Color(0xFF9FB0FF) else if (warn) Palette.Orange else Palette.Indigo)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (dark) Color(0xFFC8CFE6) else Palette.Sub)
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = if (warn) Palette.OrangeText else fg, maxLines = 1)
         }
     }
 }
