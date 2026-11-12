@@ -3,6 +3,7 @@ package api
 import (
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -210,4 +211,53 @@ func pruneHistory(c *model.Child, today string) {
 			delete(c.Adjust, d)
 		}
 	}
+}
+
+// sleeping reports whether a "sleep" schedule covers local time t. Same rule
+// as the phone (PolicyEngine.inWindow): a window crossing midnight belongs to
+// the day it starts on; days use Go's weekday numbering (0 = Sunday).
+func sleeping(schedules []model.Schedule, t time.Time) bool {
+	minute := func(hhmm string) (int, bool) {
+		if len(hhmm) != 5 || hhmm[2] != ':' {
+			return 0, false
+		}
+		h, err1 := strconv.Atoi(hhmm[:2])
+		m, err2 := strconv.Atoi(hhmm[3:])
+		if err1 != nil || err2 != nil {
+			return 0, false
+		}
+		return h*60 + m, true
+	}
+	appliesOn := func(sc model.Schedule, wd time.Weekday) bool {
+		if len(sc.Days) == 0 {
+			return true
+		}
+		for _, d := range sc.Days {
+			if d == int(wd) {
+				return true
+			}
+		}
+		return false
+	}
+	now := t.Hour()*60 + t.Minute()
+	today := t.Weekday()
+	yesterday := t.AddDate(0, 0, -1).Weekday()
+	for _, sc := range schedules {
+		if sc.Kind != "sleep" {
+			continue
+		}
+		start, ok1 := minute(sc.Start)
+		end, ok2 := minute(sc.End)
+		if !ok1 || !ok2 || start == end {
+			continue
+		}
+		if start < end {
+			if appliesOn(sc, today) && now >= start && now < end {
+				return true
+			}
+		} else if (appliesOn(sc, today) && now >= start) || (appliesOn(sc, yesterday) && now < end) {
+			return true
+		}
+	}
+	return false
 }

@@ -150,6 +150,15 @@ func (s *Server) monitorOnce() {
 		}
 		for _, d := range st.Devices {
 			if !d.OfflineAlerted && !d.LastSeen.IsZero() && now.Sub(d.LastSeen) > s.cfg.OfflineAfter {
+				// A phone asleep with its child is not news: no alert during a
+				// "sleep" schedule, nor in the first OfflineAfter after it ends
+				// (the phone may still be dozing when bedtime is over).
+				if c := st.Children[d.ChildID]; c != nil {
+					loc := s.loc(st, c.FamilyID)
+					if sleeping(c.Rules.Schedules, now.In(loc)) || sleeping(c.Rules.Schedules, now.Add(-s.cfg.OfflineAfter).In(loc)) {
+						continue
+					}
+				}
 				d.OfflineAlerted = true
 				addAlert(st, now, d.ChildID, d.ID, "offline",
 					fmt.Sprintf("از %s خبری از گوشی نیست", d.LastSeen.Format(time.RFC3339)))

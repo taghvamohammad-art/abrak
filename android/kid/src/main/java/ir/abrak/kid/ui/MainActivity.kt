@@ -51,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -445,6 +446,45 @@ fun PinDialog(onDismiss: () -> Unit, onResult: (Boolean) -> Unit) {
     )
 }
 
+/** "نصب فایل APK": opens installing from files for 15 minutes, then closes by itself. */
+@Composable
+private fun InstallWindowRow(app: KidApp) {
+    var until by remember { mutableStateOf(app.store.installUntil) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        while (true) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
+    val open = now < until
+    fun set(v: Long) {
+        until = v
+        now = System.currentTimeMillis()
+        app.store.installUntil = v
+        app.admin.syncInstallWindow()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("نصب فایل APK")
+                Text(
+                    if (open) "باز است تا ${Fa.num(((until - now + 59_999) / 60_000).toInt())} دقیقه‌ی دیگر" else "بسته است",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (open) TextButton({ set(0) }) { Text("ببند") }
+            else TextButton({ set(System.currentTimeMillis() + 15 * 60_000L) }) { Text("۱۵ دقیقه باز کن") }
+        }
+        if (open) {
+            Text(
+                "اگر اندروید پرسید، به همان برنامه (مثلاً تلگرام یا فایل‌ها) اجازه‌ی «نصب برنامه‌های ناشناس» بدهید. اپ تازه تا تأیید شما در کودک‌بان بسته می‌ماند.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 @Composable
 fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -464,6 +504,7 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
                         app.admin.applyHardening()
                     })
                 }
+                InstallWindowRow(app)
                 OutlinedButton({ scope.launch { app.refreshPolicy(); app.heartbeat() } }, Modifier.fillMaxWidth()) { Text("همگام‌سازی الان") }
                 OutlinedButton({
                     updateMsg = "در حال بررسی…"
