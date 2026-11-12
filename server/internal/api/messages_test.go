@@ -2,6 +2,7 @@ package api
 
 import (
 	"testing"
+	"time"
 
 	"github.com/taghvamohammad-art/abrak/server/internal/model"
 )
@@ -79,5 +80,77 @@ func TestFullLockAndContacts(t *testing.T) {
 	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &pol)
 	if len(pol.Rules.Contacts) != 1 || pol.Rules.Contacts[0].Phone != "+989121234567" {
 		t.Fatalf("contacts %+v", pol.Rules.Contacts)
+	}
+}
+
+func TestSecondParentJoinsWithInvite(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, _, _ := e.setupFamily()
+
+	var inv struct{ Code string }
+	e.do("POST", "/api/v1/family/invite", ptok, nil, 200, &inv)
+	if len(inv.Code) != 8 {
+		t.Fatalf("invite %q", inv.Code)
+	}
+	var reg struct {
+		Token    string
+		FamilyID string `json:"family_id"`
+	}
+	e.do("POST", "/api/v1/parent/register", "", map[string]any{"setup_code": inv.Code, "name": "مامان"}, 200, &reg)
+	// Single use.
+	e.do("POST", "/api/v1/parent/register", "", map[string]any{"setup_code": inv.Code, "name": "x"}, 400, nil)
+
+	// Same family: sees the child and can act on it.
+	e.do("GET", "/api/v1/children/"+cid, reg.Token, nil, 200, nil)
+	var fam struct {
+		Parents []ParentInfo `json:"parents"`
+		Me      string       `json:"me"`
+	}
+	e.do("GET", "/api/v1/family", reg.Token, nil, 200, &fam)
+	if len(fam.Parents) != 2 || fam.Parents[1].Name != "مامان" || fam.Me != fam.Parents[1].ID {
+		t.Fatalf("parents %+v me %s", fam.Parents, fam.Me)
+	}
+
+	// Removing her phone signs it out; nobody can remove themselves.
+	e.do("DELETE", "/api/v1/parents/"+fam.Parents[1].ID, reg.Token, nil, 400, nil)
+	e.do("DELETE", "/api/v1/parents/"+fam.Parents[1].ID, ptok, nil, 204, nil)
+	e.do("GET", "/api/v1/family", reg.Token, nil, 401, nil)
+}
+
+func TestInviteExpires(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, _, _ := e.setupFamily()
+	var inv struct{ Code string }
+	e.do("POST", "/api/v1/family/invite", ptok, nil, 200, &inv)
+	e.clk.Add(25 * time.Hour)
+	e.do("POST", "/api/v1/parent/register", "", map[string]any{"setup_code": inv.Code, "name": "دیر"}, 400, nil)
+}
+
+func TestNewFamilyCodeOwnerOnly(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, _, _ := e.setupFamily()
+
+	var code struct{ Code string }
+	e.do("POST", "/api/v1/family/invite", ptok, map[string]any{"new_family": true}, 200, &code)
+	var other struct{ Token string }
+	e.do("POST", "/api/v1/parent/register", "", map[string]any{"setup_code": code.Code, "name": "علی", "family_name": "خانواده‌ی رضایی"}, 200, &other)
+
+	// A separate family: nothing of the first one is visible.
+	var fam struct {
+		Family   struct{ Name string }
+		Children []ChildSummary `json:"children"`
+		Owner    bool           `json:"owner"`
+	}
+	e.do("GET", "/api/v1/family", other.Token, nil, 200, &fam)
+	if fam.Family.Name != "خانواده‌ی رضایی" || len(fam.Children) != 0 || fam.Owner {
+		t.Fatalf("new family %+v", fam)
+	}
+	e.do("GET", "/api/v1/children/"+cid, other.Token, nil, 404, nil)
+	// Only the owner makes new-family codes; anyone can invite to their own family.
+	e.do("POST", "/api/v1/family/invite", other.Token, map[string]any{"new_family": true}, 403, nil)
+	e.do("POST", "/api/v1/family/invite", other.Token, nil, 200, nil)
+	e.do("GET", "/api/v1/family", ptok, nil, 200, &fam)
+	if !fam.Owner || len(fam.Children) != 1 {
+		t.Fatalf("owner family %+v", fam)
 	}
 }

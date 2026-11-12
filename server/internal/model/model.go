@@ -73,6 +73,9 @@ type Parent struct {
 	Name      string    `json:"name"`
 	TokenHash string    `json:"token_hash"`
 	Created   time.Time `json:"created"`
+	// Owner is the server's owner (registered with the setup code). Only the
+	// owner can create codes for new, separate families.
+	Owner bool `json:"owner,omitempty"`
 }
 
 type DayUsage struct {
@@ -116,6 +119,16 @@ type Device struct {
 	AppliedVer     int64        `json:"applied_version"`
 	Status         DeviceStatus `json:"status"`
 	OfflineAlerted bool         `json:"offline_alerted"`
+}
+
+// Invite lets another parent join an existing family (single use).
+type Invite struct {
+	Code     string    `json:"code"`
+	FamilyID string    `json:"family_id"`
+	By       string    `json:"by"` // parent ID
+	Expires  time.Time `json:"expires"`
+	// NewFamily: the code starts a separate family instead of joining FamilyID.
+	NewFamily bool `json:"new_family,omitempty"`
 }
 
 type Pairing struct {
@@ -177,6 +190,7 @@ type State struct {
 	Requests      map[string]*TimeRequest `json:"requests"`
 	Alerts        map[string]*Alert       `json:"alerts"`
 	Messages      map[string]*Message     `json:"messages"`
+	Invites       map[string]*Invite      `json:"invites"`
 }
 
 func NewState() *State {
@@ -190,6 +204,7 @@ func NewState() *State {
 		Requests:      map[string]*TimeRequest{},
 		Alerts:        map[string]*Alert{},
 		Messages:      map[string]*Message{},
+		Invites:       map[string]*Invite{},
 	}
 }
 

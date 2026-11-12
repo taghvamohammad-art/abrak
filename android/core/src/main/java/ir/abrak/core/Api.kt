@@ -112,6 +112,12 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
         )
 
     suspend fun family(): FamilyOverview = get("/api/v1/family", FamilyOverview.serializer())
+
+    /** Code for another parent of this family, or (owner only) for a new separate family. */
+    suspend fun invite(newFamily: Boolean = false): InviteCode =
+        post("/api/v1/family/invite", obj("new_family" to newFamily), InviteCode.serializer())
+
+    suspend fun deleteParent(id: String) = send("DELETE", "/api/v1/parents/$id", null)
     suspend fun createChild(name: String, birthYear: Int, dailyLimitMin: Int): ChildSummary =
         post("/api/v1/children", obj("name" to name, "birth_year" to birthYear, "daily_limit_min" to dailyLimitMin), ChildSummary.serializer())
 

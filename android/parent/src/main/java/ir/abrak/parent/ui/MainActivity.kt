@@ -245,9 +245,9 @@ private fun SetupScreen(app: ParentApp, state: ParentState) {
 
         OutlinedTextField(name, { name = it.take(40) }, label = { Text("نام شما") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(family, { family = it.take(40) }, label = { Text("نام خانواده (اختیاری)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        DigitsField(code, { code = it }, "کد راه‌اندازی (۸ رقم)", 8, Modifier.fillMaxWidth())
+        DigitsField(code, { code = it }, "کد راه‌اندازی یا کد دعوت (۸ رقم)", 8, Modifier.fillMaxWidth())
         Text(
-            "این کد هنگام اولین اجرای سرور در لاگ آن چاپ می‌شود و فقط یک بار قابل استفاده است.",
+            "اولین نفر: کد راه‌اندازی از لاگ سرور. بقیه: کد دعوتی که از کودک‌بانِ یک والد دیگر (تنظیمات ← والدین) گرفته‌اید. هر کد یک بار کار می‌کند.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
@@ -275,7 +275,7 @@ private fun SetupScreen(app: ParentApp, state: ParentState) {
             onClick = {
                 error = when {
                     name.isBlank() -> "نام خود را وارد کنید"
-                    code.length != 8 -> "کد راه‌اندازی ۸ رقم است"
+                    code.length != 8 -> "کد ۸ رقم است"
                     manual && !url.startsWith("https://") -> "نشانی سرور باید با https:// شروع شود"
                     manual && !pin.startsWith("sha256/") -> "پین باید با sha256/ شروع شود"
                     else -> null
@@ -287,7 +287,7 @@ private fun SetupScreen(app: ParentApp, state: ParentState) {
                         val server = if (manual) ServerConfig(url.trimEnd('/'), pin) else null
                         app.register(code, name.trim(), family.trim(), server)
                     } catch (e: ApiException) {
-                        error = if (e.code == 400) "کد راه‌اندازی نادرست است یا قبلاً استفاده شده" else "خطای سرور (${e.code})"
+                        error = if (e.code == 400) "کد نادرست است، منقضی شده یا قبلاً استفاده شده" else "خطای سرور (${e.code})"
                     } catch (e: Exception) {
                         error = if (manual) "اتصال به این سرور ممکن نشد. نشانی، پین و اینترنت را بررسی کنید."
                         else "سرور پیدا نشد. اینترنت را بررسی کنید یا نشانی را دستی وارد کنید."

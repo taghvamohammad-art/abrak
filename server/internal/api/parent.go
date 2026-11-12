@@ -15,9 +15,9 @@ func (s *Server) handleTime(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/v1/parent/register {setup_code, name, family_name?}
-// The first parent uses the setup code printed in the server log. Later
-// parents (e.g. the other parent) need an invite — not in phase 1; for now
-// the setup code is single-use.
+// The first parent uses the setup code printed in the server log (single
+// use). Every later parent (the other parent, a new phone) uses an invite
+// code from a parent already in the family, in the same field.
 func (s *Server) handleParentRegister(w http.ResponseWriter, r *http.Request) {
 	if !s.limiter.allow("setup:"+clientIP(r), s.cfg.Now()) {
 		writeErr(w, http.StatusTooManyRequests, "too many attempts, try later")
@@ -39,17 +39,36 @@ func (s *Server) handleParentRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := newToken()
 	var p model.Parent
+	code := strings.TrimSpace(in.SetupCode)
 	err := s.st.Update(func(st *model.State) error {
-		if st.SetupCode == "" || subtle.ConstantTimeCompare([]byte(st.SetupCode), []byte(strings.TrimSpace(in.SetupCode))) != 1 {
+		now := s.cfg.Now()
+		if inv := st.Invites[code]; inv != nil && code != "" {
+			delete(st.Invites, code)
+			if now.After(inv.Expires) || (!inv.NewFamily && st.Families[inv.FamilyID] == nil) {
+				return invalid("invalid setup code")
+			}
+			famID := inv.FamilyID
+			if inv.NewFamily {
+				fam := &model.Family{ID: newID("fam"), Name: strings.TrimSpace(in.FamilyName), Timezone: s.cfg.DefaultTimezone, Created: now}
+				if fam.Name == "" {
+					fam.Name = "خانواده"
+				}
+				st.Families[fam.ID] = fam
+				famID = fam.ID
+			}
+			p = model.Parent{ID: newID("par"), FamilyID: famID, Name: in.Name, TokenHash: hashToken(tok), Created: now}
+			st.Parents[p.ID] = &p
+			return nil
+		}
+		if st.SetupCode == "" || subtle.ConstantTimeCompare([]byte(st.SetupCode), []byte(code)) != 1 {
 			return invalid("invalid setup code")
 		}
-		now := s.cfg.Now()
 		fam := &model.Family{ID: newID("fam"), Name: in.FamilyName, Timezone: s.cfg.DefaultTimezone, Created: now}
 		if fam.Name == "" {
 			fam.Name = "خانواده"
 		}
 		st.Families[fam.ID] = fam
-		p = model.Parent{ID: newID("par"), FamilyID: fam.ID, Name: in.Name, TokenHash: hashToken(tok), Created: now}
+		p = model.Parent{ID: newID("par"), FamilyID: fam.ID, Name: in.Name, TokenHash: hashToken(tok), Created: now, Owner: true}
 		st.Parents[p.ID] = &p
 		st.SetupCode = ""
 		return nil
@@ -59,6 +78,70 @@ func (s *Server) handleParentRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "parent_id": p.ID, "family_id": p.FamilyID})
+}
+
+// POST /api/v1/family/invite {new_family?} — 8-digit code, 24 hours, single
+// use, entered in کودک‌بان's setup screen like the setup code.
+// Default: another parent joins this family (a new code replaces the old one).
+// new_family (server owner only): starts a separate family on this server.
+func (s *Server) handleCreateInvite(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var in struct {
+		NewFamily bool `json:"new_family"`
+	}
+	if r.ContentLength != 0 {
+		if err := readJSON(r, &in); err != nil {
+			writeStoreErr(w, err)
+			return
+		}
+	}
+	if in.NewFamily && !p.Owner {
+		writeErr(w, http.StatusForbidden, "only the server owner can create new families")
+		return
+	}
+	var inv model.Invite
+	err := s.st.Update(func(st *model.State) error {
+		now := s.cfg.Now()
+		for code, x := range st.Invites {
+			if now.After(x.Expires) || (x.FamilyID == p.FamilyID && x.NewFamily == in.NewFamily && x.By == p.ID) {
+				delete(st.Invites, code)
+			}
+		}
+		for {
+			code := randomDigits(8)
+			if st.Invites[code] == nil && code != st.SetupCode {
+				inv = model.Invite{Code: code, FamilyID: p.FamilyID, By: p.ID, Expires: now.Add(24 * time.Hour), NewFamily: in.NewFamily}
+				st.Invites[code] = &inv
+				return nil
+			}
+		}
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"code": inv.Code, "expires": inv.Expires})
+}
+
+// DELETE /api/v1/parents/{id} — remove another parent of the family (a lost
+// or replaced phone). That phone gets 401 and returns to the setup screen.
+func (s *Server) handleDeleteParent(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	id := r.PathValue("id")
+	err := s.st.Update(func(st *model.State) error {
+		x := st.Parents[id]
+		if x == nil || x.FamilyID != p.FamilyID {
+			return errNotFound
+		}
+		if x.ID == p.ID {
+			return invalid("you can't remove yourself")
+		}
+		delete(st.Parents, id)
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) childOf(st *model.State, p model.Parent, id string) (*model.Child, error) {
@@ -76,12 +159,22 @@ func (s *Server) handleFamily(w http.ResponseWriter, r *http.Request, p model.Pa
 		Children []ChildSummary       `json:"children"`
 		Requests []*model.TimeRequest `json:"pending_requests"`
 		Alerts   int                  `json:"unacked_alerts"`
+		Parents  []ParentInfo         `json:"parents"`
+		Me       string               `json:"me"`
+		Owner    bool                 `json:"owner"`
 	}
+	out.Me, out.Owner = p.ID, p.Owner
 	s.st.View(func(st *model.State) error {
 		f := *st.Families[p.FamilyID]
 		out.Family = &f
 		out.Children = []ChildSummary{}
 		out.Requests = []*model.TimeRequest{}
+		out.Parents = []ParentInfo{}
+		for _, x := range st.Parents {
+			if x.FamilyID == p.FamilyID {
+				out.Parents = append(out.Parents, ParentInfo{ID: x.ID, Name: x.Name, Created: x.Created})
+			}
+		}
 		for _, c := range st.Children {
 			if c.FamilyID == p.FamilyID {
 				out.Children = append(out.Children, s.summarize(st, c))
@@ -101,6 +194,7 @@ func (s *Server) handleFamily(w http.ResponseWriter, r *http.Request, p model.Pa
 		return nil
 	})
 	sort.Slice(out.Children, func(i, j int) bool { return out.Children[i].Name < out.Children[j].Name })
+	sort.Slice(out.Parents, func(i, j int) bool { return out.Parents[i].Created.Before(out.Parents[j].Created) })
 	sort.Slice(out.Requests, func(i, j int) bool { return out.Requests[i].Created.Before(out.Requests[j].Created) })
 	writeJSON(w, http.StatusOK, out)
 }
