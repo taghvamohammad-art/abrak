@@ -39,7 +39,7 @@ class AppCatalog(context: Context) {
 
     /**
      * Never suspended or counted: this app, launchers, keyboards, the default
-     * phone and SMS apps, Settings and emergency info. Blocking these would
+     * phone and SMS apps, contacts, Settings and emergency info. Blocking these would
      * either break the phone or block emergency calls.
      */
     fun essentials(): Set<String> {
@@ -56,6 +56,8 @@ class AppCatalog(context: Context) {
             "com.android.emergency", "com.google.android.dialer", "com.samsung.android.dialer",
             "com.android.dialer", "com.android.systemui", "com.google.android.permissioncontroller",
             "com.android.permissioncontroller",
+            // Contacts: saving or looking up a number is part of using the phone.
+            "com.samsung.android.app.contacts", "com.android.contacts", "com.google.android.contacts",
         )
         return s
     }
