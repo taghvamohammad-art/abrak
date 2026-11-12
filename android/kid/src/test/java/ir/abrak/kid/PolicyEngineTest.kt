@@ -95,4 +95,29 @@ class PolicyEngineTest {
             setOf(launcher), vpnApps = setOf(vpn), unapproved = setOf(game))
         assertEquals(setOf(vpn, game), d.blocked)
     }
+
+    @Test
+    fun fullLockBlocksEvenAlwaysApps() {
+        val rules = Rules(
+            dailyLimitMin = 600, fullLock = true,
+            apps = listOf(AppRule(pkg = school, mode = AppMode.ALWAYS)),
+        )
+        val d = eval(policy(rules), "2026-11-12T10:00")
+        assertEquals(LockReason.FULL, d.lockReason)
+        assertTrue(school in d.blocked)
+        assertTrue(yt in d.blocked)
+        assertFalse(launcher in d.blocked) // essentials keep the phone working
+    }
+
+    @Test
+    fun fullLockWinsOverOrdinaryLockAndCanBeBypassedWithPin() {
+        val p = policy(Rules(dailyLimitMin = 600, fullLock = true, locked = true))
+        assertEquals(LockReason.FULL, eval(p, "2026-11-12T10:00").lockReason)
+        val bypassed = PolicyEngine.evaluate(
+            p, LocalDateTime.parse("2026-11-12T10:00"), emptyMap(), launchable, essentials = setOf(launcher),
+            vpnApps = emptySet(), unapproved = emptySet(), fullLockBypassed = true,
+        )
+        // The ordinary lock still applies once the full lock is lifted on the phone.
+        assertEquals(LockReason.LOCKED, bypassed.lockReason)
+    }
 }

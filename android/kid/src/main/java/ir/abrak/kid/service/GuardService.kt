@@ -103,10 +103,13 @@ class GuardService : LifecycleService() {
             try {
                 app.discovery.resolve()
                 val api = app.api() ?: throw IllegalStateException("no server")
+                // Anything sent while we were disconnected.
+                lifecycleScope.launch { app.loadMessages(notify = true) }
                 api.deviceEvents().collect { ev ->
                     backoff = 5_000L
                     when (ev.type) {
                         "policy" -> app.refreshPolicy(ev.version)
+                        "message" -> app.loadMessages(notify = true)
                         "unpaired" -> app.refreshPolicy(Long.MAX_VALUE) // 401 → release
                     }
                 }

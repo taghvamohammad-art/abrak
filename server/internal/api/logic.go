@@ -3,6 +3,7 @@ package api
 import (
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/taghvamohammad-art/abrak/server/internal/model"
@@ -66,8 +67,11 @@ type ChildSummary struct {
 	RemainingMin  int             `json:"remaining_min"`
 	Locked        bool            `json:"locked"`
 	InternetOff   bool            `json:"internet_blocked"`
+	FullLock      bool            `json:"full_lock"`
 	PolicyVersion int64           `json:"policy_version"`
 	Devices       []DeviceSummary `json:"devices"`
+	// Messages from the child the parents haven't opened yet.
+	UnreadMessages int `json:"unread_messages"`
 }
 
 type DeviceSummary struct {
@@ -96,8 +100,13 @@ func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
 	sum := ChildSummary{
 		ID: c.ID, Name: c.Name, BirthYear: c.BirthYear,
 		LimitMin: limit, UsedMin: used, RemainingMin: max(0, limit-used),
-		Locked: c.Rules.Locked, InternetOff: c.Rules.InternetBlocked,
+		Locked: c.Rules.Locked, InternetOff: c.Rules.InternetBlocked, FullLock: c.Rules.FullLock,
 		PolicyVersion: c.PolicyVer, Devices: []DeviceSummary{},
+	}
+	for _, m := range st.Messages {
+		if m.ChildID == c.ID && m.From == "child" && !m.Read {
+			sum.UnreadMessages++
+		}
 	}
 	for _, d := range st.Devices {
 		if d.ChildID != c.ID {
@@ -119,6 +128,7 @@ func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
 }
 
 var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+var phoneRe = regexp.MustCompile(`^\+?[0-9]{3,15}$`)
 var pkgRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
 
 func validateRules(r *model.Rules) error {
@@ -139,6 +149,15 @@ func validateRules(r *model.Rules) error {
 			if d < 0 || d > 6 {
 				return invalid("schedule %d: days must be 0..6", i)
 			}
+		}
+	}
+	if len(r.Contacts) > 5 {
+		return invalid("at most 5 contacts")
+	}
+	for i, ct := range r.Contacts {
+		r.Contacts[i].Name = truncate(strings.TrimSpace(ct.Name), 30)
+		if !phoneRe.MatchString(ct.Phone) {
+			return invalid("contact %d: phone must be digits, optionally starting with +", i)
 		}
 	}
 	if len(r.Apps) > 1000 {

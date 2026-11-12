@@ -41,7 +41,10 @@ jobs:
             echo "::warning::ABRAK_KEYSTORE_B64 not set — APKs are debug-signed and cannot update each other."
           fi
       - name: Unit tests
-        run: gradle --no-daemon :core:testDebugUnitTest :kid:testDebugUnitTest
+        run: |
+          tests=":core:testDebugUnitTest :kid:testDebugUnitTest"
+          if [ -f parent/build.gradle.kts ]; then tests="$tests :parent:testDebugUnitTest"; fi
+          gradle --no-daemon $tests
       - name: Build APKs
         env:
           ABRAK_KEYSTORE_PASSWORD: ${{ secrets.ABRAK_KEYSTORE_PASSWORD }}
@@ -60,3 +63,49 @@ jobs:
           name: apks-${{ github.run_number }}
           path: android/out/*.apk
           retention-days: 30
+
+  # In-app updates: publishes the APKs (with delta patches from older versions)
+  # to abrak-config and signs updates/index.json. Runs for main and for manual
+  # runs; skipped (with a warning) until both secrets exist:
+  #   ABRAK_UPDATE_KEY  — contents of keys/update.key (abrakctl keygen)
+  #   CONFIG_REPO_TOKEN — fine-grained token with Contents: read & write on abrak-config
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    concurrency: publish-updates
+    env:
+      ABRAK_VERSION_CODE: ${{ github.run_number }}
+      ABRAK_UPDATE_KEY: ${{ secrets.ABRAK_UPDATE_KEY }}
+      GH_TOKEN: ${{ secrets.CONFIG_REPO_TOKEN }}
+    steps:
+      - name: Secrets present?
+        id: ready
+        run: |
+          if [ -n "$ABRAK_UPDATE_KEY" ] && [ -n "$GH_TOKEN" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::ABRAK_UPDATE_KEY or CONFIG_REPO_TOKEN not set — in-app update not published."; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          repository: taghvamohammad-art/abrak-config
+          token: ${{ secrets.CONFIG_REPO_TOKEN }}
+          path: abrak-config
+      - uses: actions/setup-go@v5
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          go-version: "1.24"
+      - name: Tools
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          sudo apt-get install -y -qq bsdiff
+          (cd server && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/abrakctl" ./cmd/abrakctl)
+      - uses: actions/download-artifact@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          name: apks-${{ github.run_number }}
+          path: apks
+      - name: Publish update
+        if: steps.ready.outputs.ok == 'true'
+        run: android/scripts/publish-update.sh apks abrak-config "$RUNNER_TEMP/abrakctl"

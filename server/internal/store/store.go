@@ -63,6 +63,9 @@ func ensureMaps(st *model.State) {
 	if st.Alerts == nil {
 		st.Alerts = n.Alerts
 	}
+	if st.Messages == nil {
+		st.Messages = n.Messages
+	}
 }
 
 // View runs fn with read access. fn must not keep references after returning.

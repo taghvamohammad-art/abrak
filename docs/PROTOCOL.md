@@ -56,6 +56,10 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | POST | /api/v1/children/{id}/adjust | `{minutes}` | ±minutes for **today** only |
 | POST | /api/v1/children/{id}/lock | `{on}` | instant lock |
 | POST | /api/v1/children/{id}/internet | `{blocked}` | |
+| POST | /api/v1/children/{id}/full-lock | `{on}` | phone pinned to ابرک: only chat and calls to `rules.contacts` |
+| GET | /api/v1/children/{id}/messages | | chat, oldest first (newest 100) |
+| POST | /api/v1/children/{id}/messages | `{text}` | ≤ 500 chars; also marks the child's messages read |
+| POST | /api/v1/children/{id}/messages/read | | parent opened the chat |
 | POST | /api/v1/children/{id}/pairing | | → `{code,expires}` (6 digits, 10 min) |
 | GET | /api/v1/children/{id}/usage | | last 90 days |
 | DELETE | /api/v1/devices/{id} | | unpair |
@@ -64,7 +68,7 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | POST | /api/v1/requests/{id}/deny | | |
 | GET | /api/v1/alerts | | newest 100 |
 | POST | /api/v1/alerts/{id}/ack | | |
-| GET | /api/v1/parent/events | | SSE: `status`, `request`, `alert` hints |
+| GET | /api/v1/parent/events | | SSE: `status`, `request`, `alert`, `message` hints |
 
 Every change to a child increments `policy_version` and pushes `{"type":"policy","version":N}` to that child's devices. The summary's `policy_applied` becomes true once the phone reports that version in a heartbeat. This is how the parent app shows "applied on the phone".
 
@@ -78,7 +82,10 @@ Every change to a child increments `policy_version` and pushes `{"type":"policy"
 | POST | /api/v1/device/requests | `{minutes:5..240,reason}` | one pending request at a time |
 | POST | /api/v1/device/alerts | `{type,detail}` | tamper and other events |
 | PUT | /api/v1/device/apps | `{apps:[{package,label,system}]}` | launchable apps, for the parent's rules screen |
-| GET | /api/v1/device/events | | SSE; first event carries the current version |
+| GET | /api/v1/device/events | | SSE; first event carries the current version; `message` = new chat activity |
+| GET | /api/v1/device/messages | | same list as the parent's |
+| POST | /api/v1/device/messages | `{text}` | refused (400) after 30 unread messages in a row |
+| POST | /api/v1/device/messages/read | | child opened the chat |
 
 A `401` on any device call means the device was unpaired.
 
@@ -89,7 +96,8 @@ Policy:
  "today_extra_min":30,"server_time":1794470000000,
  "rules":{"daily_limit_min":180,"schedules":[{"name":"خواب","kind":"sleep","days":[],"start":"22:00","end":"07:00"}],
           "apps":[{"package":"com.google.android.youtube","mode":"limit","limit_min":60}],
-          "locked":false,"internet_blocked":false,"approve_new_apps":true,"block_vpn_apps":true}}
+          "locked":false,"internet_blocked":false,"approve_new_apps":true,"block_vpn_apps":true,
+          "full_lock":false,"contacts":[{"name":"مامان","phone":"09121234567"}]}}
 ```
 
 - Effective limit today is `daily_limit_min + today_extra_min`, applied only when the device's local date equals `date`.
@@ -99,6 +107,7 @@ Policy:
   - `limit`: has its own cap and also counts toward the daily total.
   - `allow`: counts toward the daily total.
   - Apps not listed are treated as `allow`. If `approve_new_apps` is true, apps installed after pairing are blocked until the parent decides.
+- `full_lock` beats every other rule: in full mode the phone runs ابرک in lock task mode (home, recents, notifications and every other app unavailable) and ابرک is the home app until it is lifted. The child can chat with the parents and call `contacts` (at most 5, digits with optional `+`). The parent PIN on the phone lifts it for the current policy version only. `locked` is the milder lock: phone and `always` apps still open.
 - A schedule with `end` < `start` crosses midnight. `days` uses 0 = Sunday … 6 = Saturday; empty means every day.
 
 Heartbeat (every minute while the screen is on, every 15 minutes otherwise):
@@ -112,5 +121,5 @@ Heartbeat (every minute while the screen is on, every 15 minutes otherwise):
 The server never lowers a day's recorded `used_min`, so wiping app data doesn't give back minutes. It raises alerts for:
 
 - clock skew greater than 10 minutes
-- `permissions_ok` changing from true to false
+- `permissions_ok` changing from true to false (a newly paired phone starts as "unknown", so the first heartbeat before usage access is granted doesn't count)
 - returning online after an offline alert

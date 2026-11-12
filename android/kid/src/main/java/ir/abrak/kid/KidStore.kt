@@ -44,6 +44,16 @@ class KidStore(context: Context) {
         get() = p.getStringSet("reported", emptySet()) ?: emptySet()
         set(v) = p.edit().putStringSet("reported", v).apply()
 
+    /** Policy version for which the parent lifted the full lock on the phone with the PIN. */
+    var fullLockBypass: Long
+        get() = p.getLong("full_lock_bypass", -1)
+        set(v) = p.edit().putLong("full_lock_bypass", v).apply()
+
+    /** Parent messages already shown as a notification. */
+    var notifiedMessages: Set<String>
+        get() = p.getStringSet("notified_messages", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("notified_messages", v).apply()
+
     var pendingRequestAt: Long
         get() = p.getLong("pending_request_at", 0)
         set(v) = p.edit().putLong("pending_request_at", v).apply()
@@ -100,6 +110,7 @@ class KidStore(context: Context) {
 
     fun clearPairing() {
         p.edit().remove("token").remove("device_id").remove("policy").remove("baseline")
-            .remove("reported").remove("pending_request_at").apply()
+            .remove("reported").remove("pending_request_at").remove("full_lock_bypass")
+            .remove("notified_messages").apply()
     }
 }

@@ -1,0 +1,252 @@
+package api
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/taghvamohammad-art/abrak/server/internal/model"
+)
+
+// Chat between a child and the family's parents. Short texts only; the
+// newest messagesKept per child are stored. Each side marks what it has seen
+// read, so both apps can show unread counts and "seen" ticks.
+
+const (
+	messagesKept  = 200
+	messageMaxLen = 500
+	messagesShown = 100
+)
+
+func listMessages(st *model.State, childID string) []model.Message {
+	out := []model.Message{}
+	for _, m := range st.Messages {
+		if m.ChildID == childID {
+			out = append(out, *m)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Created.Before(out[j].Created) })
+	if len(out) > messagesShown {
+		out = out[len(out)-messagesShown:]
+	}
+	return out
+}
+
+func (s *Server) addMessage(st *model.State, childID, from, author, text string) model.Message {
+	var mine []*model.Message
+	now := s.cfg.Now()
+	for _, x := range st.Messages {
+		if x.ChildID == childID {
+			mine = append(mine, x)
+			// Keep the conversation strictly ordered even if two messages
+			// land in the same instant (or the clock steps back).
+			if !now.After(x.Created) {
+				now = x.Created.Add(time.Millisecond)
+			}
+		}
+	}
+	m := model.Message{
+		ID: newID("msg"), ChildID: childID, From: from, Author: author,
+		Text: text, Created: now,
+	}
+	st.Messages[m.ID] = &m
+	mine = append(mine, &m)
+	if len(mine) > messagesKept {
+		sort.Slice(mine, func(i, j int) bool { return mine[i].Created.Before(mine[j].Created) })
+		for _, x := range mine[:len(mine)-messagesKept] {
+			delete(st.Messages, x.ID)
+		}
+	}
+	return m
+}
+
+func readText(r *http.Request) (string, error) {
+	var in struct {
+		Text string `json:"text"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		return "", err
+	}
+	t := strings.TrimSpace(in.Text)
+	if t == "" {
+		return "", invalid("text required")
+	}
+	return truncate(t, messageMaxLen), nil
+}
+
+// markRead marks the other side's messages to this child as read; reports whether anything changed.
+func markRead(st *model.State, childID, from string) bool {
+	changed := false
+	for _, m := range st.Messages {
+		if m.ChildID == childID && m.From == from && !m.Read {
+			m.Read = true
+			changed = true
+		}
+	}
+	return changed
+}
+
+func (s *Server) childDevices(st *model.State, childID string) []string {
+	var ids []string
+	for _, d := range st.Devices {
+		if d.ChildID == childID {
+			ids = append(ids, d.ID)
+		}
+	}
+	return ids
+}
+
+// ---- parent side ----
+
+// GET /api/v1/children/{id}/messages — oldest first, newest 100.
+func (s *Server) handleParentMessages(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var out []model.Message
+	err := s.st.View(func(st *model.State) error {
+		c, err := s.childOf(st, p, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		out = listMessages(st, c.ID)
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST /api/v1/children/{id}/messages {text}
+func (s *Server) handleParentSend(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	text, err := readText(r)
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	var m model.Message
+	var devices []string
+	err = s.st.Update(func(st *model.State) error {
+		c, err := s.childOf(st, p, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		// Answering means the parent has seen what the child wrote.
+		markRead(st, c.ID, "child")
+		m = s.addMessage(st, c.ID, "parent", p.Name, text)
+		devices = s.childDevices(st, c.ID)
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	for _, d := range devices {
+		s.hub.PublishDevice(d, Event{Type: "message"})
+	}
+	s.hub.PublishFamily(p.FamilyID, Event{Type: "message", ChildID: m.ChildID})
+	writeJSON(w, http.StatusCreated, m)
+}
+
+// POST /api/v1/children/{id}/messages/read — the parent opened the chat.
+func (s *Server) handleParentRead(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var changed bool
+	var devices []string
+	var childID string
+	err := s.st.Update(func(st *model.State) error {
+		c, err := s.childOf(st, p, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		childID = c.ID
+		changed = markRead(st, c.ID, "child")
+		devices = s.childDevices(st, c.ID)
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if changed {
+		for _, d := range devices {
+			s.hub.PublishDevice(d, Event{Type: "message"}) // "seen" ticks
+		}
+		s.hub.PublishFamily(p.FamilyID, Event{Type: "message", ChildID: childID})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- device side ----
+
+// GET /api/v1/device/messages
+func (s *Server) handleDeviceMessages(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var out []model.Message
+	s.st.View(func(st *model.State) error {
+		out = listMessages(st, d.ChildID)
+		return nil
+	})
+	writeJSON(w, http.StatusOK, out)
+}
+
+// POST /api/v1/device/messages {text}
+func (s *Server) handleDeviceSend(w http.ResponseWriter, r *http.Request, d model.Device) {
+	text, err := readText(r)
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	var m model.Message
+	var familyID string
+	var others []string
+	err = s.st.Update(func(st *model.State) error {
+		c := st.Children[d.ChildID]
+		if c == nil {
+			return errNotFound
+		}
+		// Flood guard: at most 30 unanswered messages in a row.
+		unread := 0
+		for _, x := range st.Messages {
+			if x.ChildID == c.ID && x.From == "child" && !x.Read {
+				unread++
+			}
+		}
+		if unread >= 30 {
+			return invalid("too many unread messages")
+		}
+		familyID = c.FamilyID
+		markRead(st, c.ID, "parent")
+		m = s.addMessage(st, c.ID, "child", c.Name, text)
+		for _, id := range s.childDevices(st, c.ID) {
+			if id != d.ID {
+				others = append(others, id)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	s.hub.PublishFamily(familyID, Event{Type: "message", ChildID: d.ChildID})
+	for _, id := range others {
+		s.hub.PublishDevice(id, Event{Type: "message"})
+	}
+	writeJSON(w, http.StatusCreated, m)
+}
+
+// POST /api/v1/device/messages/read — the child opened the chat.
+func (s *Server) handleDeviceRead(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var changed bool
+	var familyID string
+	s.st.Update(func(st *model.State) error {
+		if c := st.Children[d.ChildID]; c != nil {
+			familyID = c.FamilyID
+			changed = markRead(st, c.ID, "parent")
+		}
+		return nil
+	})
+	if changed {
+		s.hub.PublishFamily(familyID, Event{Type: "message", ChildID: d.ChildID})
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

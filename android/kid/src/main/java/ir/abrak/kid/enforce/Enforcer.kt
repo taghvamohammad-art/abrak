@@ -1,10 +1,12 @@
 package ir.abrak.kid.enforce
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.util.Log
 import ir.abrak.kid.KidStore
 import ir.abrak.kid.admin.Admin
+import ir.abrak.kid.ui.KioskActivity
 import ir.abrak.kid.ui.LockActivity
 
 /**
@@ -17,6 +19,8 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
     private val ctx = context.applicationContext
     private var internetOff: Boolean? = null
     private var lastLockShown = 0L
+    private var lastKioskShown = 0L
+    private var kiosk: Boolean? = null
 
     fun apply(d: Decision, foreground: String?) {
         if (admin.isOwner) {
@@ -29,7 +33,30 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
         }
         applyInternet(d.internetBlocked)
 
-        if (foreground != null && foreground in d.blocked) showLock(d)
+        val full = d.lockReason == LockReason.FULL
+        if (kiosk != full) {
+            kiosk = full
+            admin.setKiosk(full)
+        }
+        if (full) showKiosk(foreground)
+        else if (foreground != null && foreground in d.blocked) showLock(d)
+    }
+
+    /**
+     * Keeps the kiosk screen in front. When the phone is already pinned only
+     * allowed packages (ابرک, the in-call screen) can be on screen, so there is
+     * nothing to do; otherwise (just switched on, or light mode) bring it back.
+     */
+    private fun showKiosk(foreground: String?) {
+        val am = ctx.getSystemService(ActivityManager::class.java)
+        if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) return
+        if (foreground == ctx.packageName || foreground in Admin.CALL_PACKAGES) return
+        val now = System.currentTimeMillis()
+        if (now - lastKioskShown < 3_000) return
+        lastKioskShown = now
+        runCatching {
+            ctx.startActivity(Intent(ctx, KioskActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }.onFailure { Log.w(TAG, "kiosk screen: ${it.message}") }
     }
 
     private fun applyInternet(blocked: Boolean) {
@@ -67,6 +94,8 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
         store.suspendedByUs = emptySet()
         internetOff = null
         applyInternet(false)
+        kiosk = null
+        admin.setKiosk(false)
     }
 
     companion object {

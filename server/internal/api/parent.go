@@ -306,9 +306,12 @@ func (s *Server) handleToggle(which string) func(w http.ResponseWriter, r *http.
 			return
 		}
 		s.mutateChild(w, r, p, func(st *model.State, c *model.Child) error {
-			if which == "locked" {
+			switch which {
+			case "locked":
 				c.Rules.Locked = *v
-			} else {
+			case "full_lock":
+				c.Rules.FullLock = *v
+			default:
 				c.Rules.InternetBlocked = *v
 			}
 			return nil

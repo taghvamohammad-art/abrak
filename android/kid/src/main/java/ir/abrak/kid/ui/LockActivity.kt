@@ -75,7 +75,7 @@ class LockActivity : ComponentActivity() {
                 if (kid) "وقت بازی امروزت تموم شد. ابرک هم رفت بخوابه. فردا دوباره همدیگه رو می‌بینیم."
                 else "وقت امروزت تموم شد. اگه کار مهمی داری، از بابا و مامان وقت بخواه."
             LockReason.SCHEDULE -> "وقت استراحته" to "الان زمان استراحته. تلفن و برنامه‌های درسی همچنان باز هستند."
-            LockReason.LOCKED -> "گوشی فعلاً قفله" to "بابا یا مامان گوشی رو موقتاً قفل کرده‌اند."
+            LockReason.FULL, LockReason.LOCKED -> "گوشی فعلاً قفله" to "بابا یا مامان گوشی رو موقتاً قفل کرده‌اند."
             null -> "این برنامه الان باز نمی‌شه" to "این برنامه برای ${name.ifBlank { "تو" }} محدود شده. اگه لازمش داری، وقت بخواه."
         }
         Box(Modifier.fillMaxSize().background(if (kid) Palette.Sky else Palette.Night)) {
@@ -95,7 +95,7 @@ class LockActivity : ComponentActivity() {
                 )
                 Spacer(Modifier.weight(1f))
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (reason != LockReason.LOCKED) {
+                    if (reason != LockReason.LOCKED && reason != LockReason.FULL) {
                         Button(
                             { asking = true }, Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(20.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = if (kid) Palette.Sun else Color(0xFFF3F5FB), contentColor = if (kid) Palette.Sky else Palette.Night),

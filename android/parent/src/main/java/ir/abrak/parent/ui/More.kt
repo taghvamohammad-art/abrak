@@ -1,0 +1,292 @@
+package ir.abrak.parent.ui
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ir.abrak.core.Alert
+import ir.abrak.core.DayUsageEntry
+import ir.abrak.core.Fa
+import ir.abrak.parent.Format
+import ir.abrak.parent.Notifier
+import ir.abrak.parent.ParentApp
+import ir.abrak.parent.ParentState
+import ir.abrak.ui.CardBox
+import ir.abrak.ui.Chip
+import ir.abrak.ui.Palette
+import ir.abrak.ui.UsageBar
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+// ---- گزارش ----
+
+@Composable
+fun HistoryScreen(app: ParentApp, id: String) {
+    val details by app.details.collectAsStateWithLifecycle()
+    var days by remember { mutableStateOf<List<DayUsageEntry>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        try {
+            days = app.call { it.usage(id) }
+            if (!app.details.value.containsKey(id)) app.loadChild(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        }
+    }
+    val list = days
+    if (list == null) {
+        if (failed) Banner("گزارش دریافت نشد. اتصال را بررسی کنید.", Palette.OrangeSoft, Palette.OrangeText) else Loading()
+        return
+    }
+    val labels = details[id]?.let { appLabels(it) }.orEmpty()
+    val byDate = list.associateBy { it.date }
+    val today = LocalDate.now()
+    val week = (6 downTo 0).map { today.minusDays(it.toLong()) }
+    val weekUsed = week.map { byDate[it.toString()]?.usedMin ?: 0 }
+
+    LazyColumn(
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("۷ روز گذشته", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "میانگین روزانه: ${Fa.duration(weekUsed.sum() / 7)}",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val max = (weekUsed.maxOrNull() ?: 0).coerceAtLeast(60)
+                    Row(Modifier.fillMaxWidth().height(150.dp), verticalAlignment = Alignment.Bottom) {
+                        week.forEachIndexed { i, date ->
+                            val entry = byDate[date.toString()]
+                            val over = entry != null && entry.limitMin > 0 && entry.usedMin >= entry.limitMin
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    Modifier.width(20.dp).height((110f * weekUsed[i] / max).coerceAtLeast(4f).dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (weekUsed[i] == 0) Palette.Ground else if (over) Palette.Orange else Palette.Green),
+                                )
+                                Text(
+                                    Format.weekDays.first { it.first == date.dayOfWeek.value % 7 }.second,
+                                    style = if (date == today) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelSmall,
+                                    color = if (date == today) Palette.Ink else Palette.Sub,
+                                )
+                            }
+                        }
+                    }
+                    Text("نارنجی یعنی کل وقت آن روز مصرف شده.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (list.isEmpty()) item {
+            Text("هنوز استفاده‌ای ثبت نشده.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(list.take(30), key = { it.date }) { day ->
+            CardBox(Modifier.fillMaxWidth(), radius = 22.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val over = day.limitMin > 0 && day.usedMin >= day.limitMin
+                    UsageBar(
+                        Format.day(day.date),
+                        if (day.limitMin > 0) "${Fa.duration(day.usedMin)} از ${Fa.duration(day.limitMin)}" else Fa.duration(day.usedMin),
+                        if (day.limitMin > 0) day.usedMin / day.limitMin.toFloat() else 0f,
+                        if (over) Palette.Orange else Palette.Green, if (over) Palette.OrangeSoft else Palette.GreenSoft,
+                    )
+                    val top = day.apps.entries.filter { it.value > 0 }.sortedByDescending { it.value }.take(3)
+                    if (top.isNotEmpty()) {
+                        Text(
+                            top.joinToString(" · ") { "${labels[it.key] ?: it.key.substringAfterLast('.')} ${Fa.num(it.value)} دقیقه" },
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- هشدارها ----
+
+@Composable
+fun AlertsScreen(app: ParentApp, state: ParentState, back: () -> Unit) {
+    val actions = rememberActions()
+    var alerts by remember { mutableStateOf<List<Alert>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    suspend fun load() {
+        try {
+            val list = app.call { it.alerts() }
+            alerts = list
+            failed = false
+            // Seen here: no notification for these later.
+            app.store.seenAlerts = list.filter { !it.acked }.map { it.id }.toSet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        }
+    }
+    LaunchedEffect(Unit) {
+        load()
+        app.events.collect { if (it.type == "alert") load() }
+    }
+    val names = state.overview?.children?.associate { it.id to it.name }.orEmpty()
+    val list = alerts
+    Column(Modifier.fillMaxSize()) {
+        TopBar("هشدارها", back) {
+            if (list != null && list.any { !it.acked }) {
+                TextButton({
+                    actions.run("همه دیده شد") {
+                        for (a in list.filter { !it.acked }) app.call { it.ackAlert(a.id) }
+                        load()
+                        app.refresh()
+                    }
+                }, enabled = !actions.busy) { Text("همه را دیدم", color = Palette.Indigo) }
+            }
+        }
+        when {
+            list == null && failed -> Banner("هشدارها دریافت نشد. اتصال را بررسی کنید.", Palette.OrangeSoft, Palette.OrangeText)
+            list == null -> Loading()
+            list.isEmpty() -> Text(
+                "هشداری نیست. اگر ابرک دست‌کاری بشه یا گوشی از دسترس خارج بشه، این‌جا می‌بینید.",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp),
+            )
+            else -> LazyColumn(
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(list, key = { it.id }) { a ->
+                    val serious = Format.alertSerious(a.type) && !a.acked
+                    CardBox(Modifier.fillMaxWidth(), color = if (serious) Palette.Cream else MaterialTheme.colorScheme.surface, radius = 22.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(Format.alertTitle(a.type), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                if (!a.acked) Chip("تازه", Palette.OrangeText, Palette.OrangeSoft)
+                            }
+                            if (a.detail.isNotBlank()) Text(a.detail, style = MaterialTheme.typography.bodyLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    listOfNotNull(names[a.childId], Format.ago(a.created)).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                                )
+                                if (!a.acked) {
+                                    TextButton({ actions.run { app.call { it.ackAlert(a.id) }; load(); app.refresh() } }, enabled = !actions.busy) {
+                                        Text("دیدم", color = Palette.Indigo)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- تنظیمات ----
+
+@Composable
+fun SettingsScreen(app: ParentApp, state: ParentState) {
+    val ctx = LocalContext.current
+    val actions = rememberActions()
+    var updateNote by remember { mutableStateOf<String?>(null) }
+    // Re-read on every recomposition trigger below (coming back from system settings).
+    var notifOk by remember { mutableStateOf(Notifier.allowed(ctx)) }
+    LaunchedEffect(state) { notifOk = Notifier.allowed(ctx) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("تنظیمات", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp))
+
+        CardBox(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(state.overview?.family?.name?.ifBlank { null } ?: "خانواده", style = MaterialTheme.typography.titleLarge)
+                if (app.store.parentName.isNotBlank()) Text("والد: ${app.store.parentName}", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "سرور: ${app.discovery.current?.url ?: "نامشخص"}" + if (state.offline) " · قطع" else "",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        CardBox(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("اعلان‌ها", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (notifOk) "درخواست وقت و هشدارها را وقتی اپ بسته است هم خبر می‌دهیم. بررسی پس‌زمینه حدوداً هر ۱۵ دقیقه است و در حالت صرفه‌جویی باتری ممکن است دیرتر شود."
+                    else "اعلان‌های کودک‌بان خاموش است؛ درخواست وقت و هشدارها را فقط وقتی اپ باز است می‌بینید.",
+                    style = MaterialTheme.typography.bodyMedium, color = if (notifOk) MaterialTheme.colorScheme.onSurfaceVariant else Palette.OrangeText,
+                )
+                SoftButton(if (notifOk) "تنظیمات اعلان" else "روشن کردن اعلان‌ها", {
+                    ctx.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }, Modifier.fillMaxWidth())
+            }
+        }
+
+        CardBox(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("به‌روزرسانی", style = MaterialTheme.typography.titleLarge)
+                Text("نسخه‌ی نصب‌شده: ${Fa.digits(app.versionName())}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val rel = state.update
+                if (rel == null) {
+                    SoftButton(if (actions.busy) "در حال بررسی…" else "بررسی نسخه‌ی جدید", {
+                        updateNote = null
+                        actions.run {
+                            val found = app.checkUpdate(force = true)
+                            if (found == null) updateNote = "نسخه‌ی تازه‌ای پیدا نشد."
+                        }
+                    }, Modifier.fillMaxWidth(), enabled = !actions.busy)
+                } else {
+                    Text("نسخه‌ی ${Fa.digits(rel.versionName)} آماده است." + if (rel.notes.isBlank()) "" else "\n${rel.notes}", style = MaterialTheme.typography.bodyLarge)
+                    PrimaryButton(if (actions.busy) "در حال دریافت…" else "دریافت و نصب", {
+                        updateNote = null
+                        actions.run {
+                            val dl = app.updater.download(rel)
+                            val kb = Fa.num((dl.bytes / 1024).toInt().coerceAtLeast(1))
+                            updateNote = if (dl.viaPatch) "فقط تغییرها دریافت شد ($kb کیلوبایت). نصب را تأیید کنید." else "فایل کامل دریافت شد ($kb کیلوبایت). نصب را تأیید کنید."
+                            withContext(Dispatchers.IO) { app.updater.install(dl.file) }
+                        }
+                    }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Violet)
+                }
+                updateNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+    }
+}

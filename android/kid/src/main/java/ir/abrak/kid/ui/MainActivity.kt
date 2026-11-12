@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -71,17 +73,28 @@ import java.time.LocalDate
 class MainActivity : ComponentActivity() {
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    /** Chat with the parents, opened from the home page or a message notification. */
+    private var chatOpen by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_CHAT, false)) chatOpen = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         GuardService.start(this)
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         val app = KidApp.get(this)
+        if (intent.getBooleanExtra(EXTRA_CHAT, false)) chatOpen = true
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
             AbrakTheme(lookFor(state)) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
+                    BackHandler(enabled = chatOpen) { chatOpen = false }
                     when {
                         !state.paired -> SetupScreen(state)
+                        chatOpen -> ChatScreen(lookFor(state) == AbrakLook.KID, state.policy?.rules?.contacts.orEmpty()) { chatOpen = false }
                         !state.usageAccess -> PermissionScreen()
                         else -> HomeScreen(state)
                     }
@@ -267,6 +280,11 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
             }
 
+            val messages by app.messages.collectAsStateWithLifecycle()
+            val unread = messages.count { it.from == "parent" && !it.read }
+            OutlinedButton({ chatOpen = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) {
+                Text(if (unread > 0) "پیام از بابا و مامان (${Fa.num(unread)})" else "پیام به بابا و مامان")
+            }
             Button(
                 { askTime = true }, Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(18.dp),
@@ -280,6 +298,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun statusLine(d: ir.abrak.kid.enforce.Decision): String = when (d.lockReason) {
+        ir.abrak.kid.enforce.LockReason.FULL -> "گوشی قفل کامل است"
         ir.abrak.kid.enforce.LockReason.LOCKED -> "گوشی فعلاً قفل است"
         ir.abrak.kid.enforce.LockReason.SCHEDULE -> "الان زمان ${d.scheduleName ?: "استراحت"} است"
         ir.abrak.kid.enforce.LockReason.TIME_UP -> "وقت امروز تمام شده"
@@ -287,6 +306,8 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_CHAT = "chat"
+
         fun lookFor(state: KidState): AbrakLook {
             val by = state.policy?.birthYear ?: 0
             val age = if (by > 0) LocalDate.now().year - by else 99
@@ -373,6 +394,7 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var maintenance by remember { mutableStateOf(app.store.maintenance) }
     var confirmRelease by remember { mutableStateOf(false) }
+    var updateMsg by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text("حالت والدین") },
@@ -387,6 +409,23 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
                     })
                 }
                 OutlinedButton({ scope.launch { app.refreshPolicy(); app.heartbeat() } }, Modifier.fillMaxWidth()) { Text("همگام‌سازی الان") }
+                OutlinedButton({
+                    updateMsg = "در حال بررسی…"
+                    scope.launch {
+                        updateMsg = try {
+                            val rel = app.updater.check()
+                            if (rel == null) "نسخه‌ی جدیدی نیست (${Fa.num(app.versionCode())})"
+                            else {
+                                val dl = app.updater.download(rel)
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.updater.install(dl.file) }
+                                "نسخه‌ی ${Fa.digits(rel.versionName)} در حال نصب است…"
+                            }
+                        } catch (e: Exception) {
+                            "به‌روزرسانی نشد؛ اینترنت را بررسی کنید."
+                        }
+                    }
+                }, Modifier.fillMaxWidth()) { Text("به‌روزرسانی ابرک") }
+                updateMsg?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 OutlinedButton({ confirmRelease = true }, Modifier.fillMaxWidth()) { Text("آزاد کردن گوشی و حذف ابرک") }
                 if (confirmRelease) {
                     Text("همه محدودیت‌ها برداشته می‌شود و ابرک قابل حذف می‌شود. مطمئنید؟", color = Palette.Peach)

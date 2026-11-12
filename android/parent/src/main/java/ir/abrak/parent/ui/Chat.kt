@@ -1,0 +1,135 @@
+package ir.abrak.parent.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ir.abrak.core.ChatMessage
+import ir.abrak.parent.Format
+import ir.abrak.parent.ParentApp
+import ir.abrak.ui.Palette
+import kotlinx.coroutines.CancellationException
+
+/** Chat with one child. Opening it marks the child's messages read ("دیده شد" on the phone). */
+@Composable
+fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
+    val actions = rememberActions()
+    val details by app.details.collectAsStateWithLifecycle()
+    var messages by remember { mutableStateOf<List<ChatMessage>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    val list = rememberLazyListState()
+
+    suspend fun load() {
+        try {
+            val m = app.call { it.messages(id) }
+            messages = m
+            failed = false
+            if (m.any { it.from == "child" && !it.read }) {
+                app.call { it.readMessages(id) }
+                app.refresh()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        }
+    }
+    LaunchedEffect(id) {
+        load()
+        app.events.collect { ev -> if (ev.type == "message" && (ev.childId.isEmpty() || ev.childId == id)) load() }
+    }
+    LaunchedEffect(messages?.size) { messages?.let { if (it.isNotEmpty()) list.animateScrollToItem(it.lastIndex) } }
+
+    val name = details[id]?.name ?: app.state.value.overview?.children?.firstOrNull { it.id == id }?.name.orEmpty()
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar(name, back, "پیام‌ها")
+        val m = messages
+        when {
+            m == null && failed -> Box(Modifier.padding(16.dp)) {
+                Banner("پیام‌ها دریافت نشد.", Palette.OrangeSoft, Palette.OrangeText, "تلاش دوباره") { actions.run { load() } }
+            }
+            m == null -> Loading(Modifier.weight(1f))
+            else -> LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(), state = list,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (m.isEmpty()) item {
+                    Text(
+                        "هنوز پیامی نیست. ${name.ifBlank { "فرزندتان" }} از ابرک، حتی وقتی گوشی قفل کامل است، می‌تواند برایتان بنویسد.",
+                        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    )
+                }
+                items(m, key = { it.id }) { Bubble(it) }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(text, { text = it.take(500) }, Modifier.weight(1f), placeholder = { Text("پیام به ${name.ifBlank { "فرزند" }}") }, maxLines = 4)
+            Text(
+                if (actions.busy) "…" else "بفرست", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Ink)
+                    .clickable(enabled = !actions.busy && text.isNotBlank()) {
+                        val body = text.trim()
+                        actions.run {
+                            app.call { it.sendMessage(id, body) }
+                            text = ""
+                            load()
+                        }
+                    }.padding(horizontal = 16.dp, vertical = 15.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Bubble(m: ChatMessage) {
+    val mine = m.from == "parent"
+    // Right-to-left layout: Start is the right edge, where my messages go.
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterStart else Alignment.CenterEnd) {
+        Column(
+            Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp)).background(if (mine) Palette.Ink else MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (mine && m.author.isNotBlank()) Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
+            Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (mine) Color.White else Palette.Ink)
+            val meta = listOfNotNull(Format.clock(m.created), if (mine && m.read) "دیده شد" else null).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                Text(meta, style = MaterialTheme.typography.labelSmall, color = if (mine) Color(0xFFB8BED0) else Palette.Sub)
+            }
+        }
+    }
+}

@@ -47,6 +47,24 @@ data class Rules(
     @SerialName("internet_blocked") val internetBlocked: Boolean = false,
     @SerialName("approve_new_apps") val approveNewApps: Boolean = true,
     @SerialName("block_vpn_apps") val blockVpnApps: Boolean = true,
+    /** Phone pinned to ابرک: only chat with the parents and calls to [contacts]. */
+    @SerialName("full_lock") val fullLock: Boolean = false,
+    val contacts: List<Contact> = emptyList(),
+)
+
+@Serializable
+data class Contact(val name: String = "", val phone: String)
+
+@Serializable
+data class ChatMessage(
+    val id: String,
+    @SerialName("child_id") val childId: String = "",
+    /** "child" or "parent" */
+    val from: String,
+    val author: String = "",
+    val text: String,
+    val created: String = "",
+    val read: Boolean = false,
 )
 
 @Serializable
@@ -87,8 +105,10 @@ data class ChildSummary(
     @SerialName("remaining_min") val remainingMin: Int = 0,
     val locked: Boolean = false,
     @SerialName("internet_blocked") val internetBlocked: Boolean = false,
+    @SerialName("full_lock") val fullLock: Boolean = false,
     @SerialName("policy_version") val policyVersion: Long = 0,
     val devices: List<DeviceSummary> = emptyList(),
+    @SerialName("unread_messages") val unreadMessages: Int = 0,
 )
 
 @Serializable
@@ -108,11 +128,21 @@ data class ChildDetail(
     @SerialName("remaining_min") val remainingMin: Int = 0,
     val locked: Boolean = false,
     @SerialName("internet_blocked") val internetBlocked: Boolean = false,
+    @SerialName("full_lock") val fullLock: Boolean = false,
     @SerialName("policy_version") val policyVersion: Long = 0,
     val devices: List<DeviceSummary> = emptyList(),
+    @SerialName("unread_messages") val unreadMessages: Int = 0,
     val rules: Rules = Rules(),
     val installed: List<InstalledApp> = emptyList(),
     @SerialName("today_apps") val todayApps: Map<String, Int> = emptyMap(),
+)
+
+@Serializable
+data class DayUsageEntry(
+    val date: String,
+    @SerialName("used_min") val usedMin: Int = 0,
+    val apps: Map<String, Int> = emptyMap(),
+    @SerialName("limit_min") val limitMin: Int = 0,
 )
 
 @Serializable

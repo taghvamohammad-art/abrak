@@ -7,7 +7,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-enum class LockReason { LOCKED, SCHEDULE, TIME_UP }
+/** FULL: the phone is pinned to ابرک (only chat and calls to the parents). */
+enum class LockReason { FULL, LOCKED, SCHEDULE, TIME_UP }
 
 data class Decision(
     val date: LocalDate,
@@ -47,6 +48,8 @@ object PolicyEngine {
         essentials: Set<String>,
         vpnApps: Set<String>,
         unapproved: Set<String>,
+        /** The parent unlocked a full lock on the phone with the PIN, for this policy version only. */
+        fullLockBypassed: Boolean = false,
     ): Decision {
         val rules = policy.rules
         val today = now.toLocalDate()
@@ -59,7 +62,9 @@ object PolicyEngine {
         val remaining = (limit - used).coerceAtLeast(0)
 
         val active = rules.schedules.firstOrNull { inWindow(it, now) }
+        val full = rules.fullLock && !fullLockBypassed
         val reason = when {
+            full -> LockReason.FULL
             rules.locked -> LockReason.LOCKED
             active != null -> LockReason.SCHEDULE
             remaining <= 0 -> LockReason.TIME_UP
@@ -81,7 +86,9 @@ object PolicyEngine {
         if (rules.approveNewApps) blocked += unapproved.filter { it !in modes }
         if (rules.blockVpnApps) blocked += vpnApps.filter { modes[it]?.mode != AppMode.ALWAYS }
         if (reason != null) blocked += launchable
-        blocked -= exempt
+        // Under a full lock even "always" apps close; only essentials (launcher,
+        // keyboard, dialer…) stay unsuspended so the phone itself keeps working.
+        blocked -= if (full) essentials else exempt
 
         return Decision(
             date = today, limitMin = limit, usedMin = used, remainingMin = remaining,
