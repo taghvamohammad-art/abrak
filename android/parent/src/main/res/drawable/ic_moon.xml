@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Simple line icon drawn for کودک‌بان (original). -->
+<!-- Line icon from the approved کودک‌بان mockup. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:strokeColor="#FF000000" android:strokeWidth="2" android:strokeLineCap="round"
-        android:strokeLineJoin="round" android:pathData="M20,14.5A8,8 0,1 1,9.5 4a6.5,6.5 0,0 0,10.5 10.5z" />
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.9" android:strokeLineCap="round"
+        android:strokeLineJoin="round" android:pathData="M12,3a6,6 0,0 0,9 9a9,9 0,1 1,-9 -9z" />
 </vector>

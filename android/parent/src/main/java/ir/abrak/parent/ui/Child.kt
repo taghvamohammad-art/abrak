@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,23 +106,23 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
         }
 
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (failed) Banner("به سرور وصل نیستیم؛ اطلاعات ممکنه قدیمی باشه.", Palette.OrangeSoft, Palette.OrangeText)
 
-            CardBox(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TimeRing(d.remainingMin, d.limitMin, size = 230.dp, stroke = 18.dp, locked = d.locked) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("مانده امروز", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge)
+            CardBox(Modifier.fillMaxWidth(), radius = 30.dp) {
+                Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TimeRing(d.remainingMin, d.limitMin, size = 230.dp, stroke = 18.dp, locked = d.locked || d.fullLock) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(if (d.fullLock) "قفل کامل" else "مانده امروز", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, lineHeight = 52.sp))
                             Text("از ${Fa.duration(d.limitMin)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val enabled = !actions.busy
-                        AdjustButton("−", Palette.Ground, Palette.Ink, Modifier.weight(0.8f), enabled && d.limitMin > 0) {
+                        AdjustButton("−", Palette.Ground, Palette.Ink, Modifier.width(56.dp), enabled && d.limitMin > 0) {
                             actions.run("${Fa.duration(15)} از وقت امروز کم شد") { app.call { it.adjust(id, -15) }; load() }
                         }
                         for (m in listOf(15, 30)) {
@@ -128,13 +130,13 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
                                 actions.run("${Fa.duration(m)} به وقت امروز اضافه شد") { app.call { it.adjust(id, m) }; load() }
                             }
                         }
-                        AdjustButton("+۱ ساعت", Palette.Green, Color.White, Modifier.weight(1.5f), enabled) {
+                        AdjustButton("+۱ ساعت", Palette.Green, Color.White, Modifier.weight(1.3f), enabled) {
                             actions.run("${Fa.duration(60)} به وقت امروز اضافه شد") { app.call { it.adjust(id, 60) }; load() }
                         }
                     }
                     Text(
                         syncLine(d) + " · مقدار دلخواه",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { custom = true }.padding(6.dp),
                     )
                 }
@@ -158,11 +160,11 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
 
             val labels = appLabels(d)
             CardBox(Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("مصرف امروز", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Text("مصرف امروز", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.weight(1f))
                         Text(
-                            "قوانین اپ‌ها", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
+                            "قوانین اپ‌ها", color = Palette.Indigo, style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { go(Screen.Apps(id)) }.padding(6.dp),
                         )
                     }
@@ -265,8 +267,9 @@ private fun syncLine(d: ChildDetail): String = when {
 @Composable
 private fun AdjustButton(text: String, bg: Color, fg: Color, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     Text(
-        text, color = fg, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1,
-        modifier = modifier.height(56.dp).clip(RoundedCornerShape(20.dp)).background(bg)
+        text, color = fg, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold),
+        textAlign = TextAlign.Center, maxLines = 1,
+        modifier = modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).background(bg)
             .clickable(enabled = enabled, onClick = onClick).padding(vertical = 16.dp),
     )
 }

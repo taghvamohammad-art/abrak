@@ -40,7 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ir.abrak.core.Fa
 import ir.abrak.parent.Format
 import ir.abrak.ui.Palette
@@ -116,14 +118,17 @@ fun rememberActions(): Actions {
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, subtitle: String? = null, action: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (onBack != null) SquareButton(R.drawable.ic_back, "بازگشت", onBack)
+        if (onBack != null) SquareButton(R.drawable.ic_back, "بازگشت", onBack, size = 44, radius = 15, iconSize = 20)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                title, style = if (onBack != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         action()
@@ -131,10 +136,16 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, subtitle: String? = null
 }
 
 @Composable
-fun SquareButton(icon: Int, description: String, onClick: () -> Unit, dot: Boolean = false) {
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), description, tint = Palette.Ink)
-        if (dot) Box(Modifier.align(Alignment.TopStart).padding(12.dp).size(9.dp).clip(CircleShape).background(Palette.Orange))
+fun SquareButton(icon: Int, description: String, onClick: () -> Unit, dot: Boolean = false, size: Int = 46, radius: Int = 16, iconSize: Int = 22) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape(radius.dp)).background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), description, Modifier.size(iconSize.dp), tint = Palette.Ink)
+        // Orange dot with a white ring, as in the mockup's bell.
+        if (dot) {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 9.dp).size(11.dp).clip(CircleShape)
+                    .background(Color.White).padding(2.dp).clip(CircleShape).background(Palette.Orange),
+            )
+        }
     }
 }
 
@@ -142,17 +153,20 @@ fun SquareButton(icon: Int, description: String, onClick: () -> Unit, dot: Boole
 @Composable
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
     Text(
-        text, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else Palette.Ink,
+        text,
+        style = if (selected) MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp)
+        else MaterialTheme.typography.bodyMedium,
+        color = if (selected) Color.White else Palette.Ink,
         modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(if (selected) Palette.Ink else MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
     )
 }
 
 /** Rounded letter badge standing in for an app icon or a child's photo. */
 @Composable
-fun Avatar(label: String, bg: Color, fg: Color, size: Int = 48) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 3).dp)).background(bg), contentAlignment = Alignment.Center) {
-        Text(label.trim().take(1).ifEmpty { "؟" }, color = fg, style = MaterialTheme.typography.titleLarge)
+fun Avatar(label: String, bg: Color, fg: Color, size: Int = 44) {
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape(14.dp)).background(bg), contentAlignment = Alignment.Center) {
+        Text(label.trim().take(1).ifEmpty { "؟" }, color = fg, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
     }
 }
 
@@ -174,12 +188,12 @@ fun Tile(icon: Int, label: String, active: Boolean, modifier: Modifier = Modifie
 @Composable
 private fun TileBody(icon: Int, label: String, active: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(24.dp)).background(if (active) Palette.Ink else MaterialTheme.colorScheme.surface)
-            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 18.dp, horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier.height(78.dp).clip(RoundedCornerShape(20.dp)).background(if (active) Palette.Ink else MaterialTheme.colorScheme.surface)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
-        Icon(painterResource(icon), null, tint = if (active) Color.White else Palette.Ink)
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) Color.White else Palette.Ink, maxLines = 1)
+        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (active) Color.White else Palette.Ink)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (active) Color.White else Palette.Ink, maxLines = 1)
     }
 }
 
@@ -189,9 +203,12 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Palette.Ink) {
+fun PrimaryButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Palette.Ink,
+    height: Int = 54, radius: Int = 18,
+) {
     Button(
-        onClick, modifier.height(52.dp), enabled = enabled, shape = RoundedCornerShape(18.dp),
+        onClick, modifier.height(height.dp), enabled = enabled, shape = RoundedCornerShape(radius.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
     ) { Text(text, style = MaterialTheme.typography.labelLarge) }
 }

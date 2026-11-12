@@ -8,6 +8,17 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import ir.abrak.kid.R
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,9 +36,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -229,72 +237,119 @@ class MainActivity : ComponentActivity() {
         var askPin by remember { mutableStateOf(false) }
         var parentMode by remember { mutableStateOf(false) }
 
-        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.combinedClickable(onClick = {}, onLongClick = { askPin = true })) {
-                    Text("سلام ${policy?.childName.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("امروزت این‌شکلیه", style = MaterialTheme.typography.titleLarge)
+        val sub = MaterialTheme.colorScheme.onSurfaceVariant
+        Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Long press: parent mode (PIN).
+                Column(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { askPin = true }), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("سلام ${policy?.childName.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = sub)
+                    Text("امروزت این‌شکلیه", style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp))
                 }
-                Text(
-                    if (state.online) "متصل" else "آفلاین",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (state.online) Palette.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    Modifier.clip(RoundedCornerShape(99.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(99.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (state.online) Palette.Mint else sub))
+                    Text(if (state.online) "متصل" else "آفلاین", style = MaterialTheme.typography.labelSmall, color = sub)
+                }
             }
 
             if (d != null) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TimeRing(d.remainingMin, d.limitMin, size = 250.dp, stroke = 14.dp, locked = d.lockReason != null, dark = true) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TimeRing(d.remainingMin, d.limitMin, size = 250.dp, stroke = 14.dp, locked = d.lockReason != null, dark = true, dotted = true) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge)
-                            Text("ساعت مونده", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge.copy(fontSize = 56.sp, lineHeight = 62.sp))
+                            Text("ساعت مونده", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), color = sub)
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(statusLine(d), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Text(statusLine(d), style = MaterialTheme.typography.bodyMedium, color = sub, textAlign = TextAlign.Center)
                 }
 
-                val limited = policy?.rules?.apps?.filter { it.mode == ir.abrak.core.AppMode.LIMIT }.orEmpty()
-                if (limited.isNotEmpty()) {
-                    Text("اپ‌هات", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(limited) { r ->
-                            val left = d.perAppRemaining[r.pkg] ?: r.limitMin
-                            CardBox(radius = 20.dp) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(state.appLabels[r.pkg] ?: r.label.ifBlank { r.pkg }, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                                        Text("${Fa.num(left)} د", style = MaterialTheme.typography.labelMedium, color = Palette.Peach)
-                                    }
-                                    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)).background(Palette.NightTrack)) {
-                                        Box(Modifier.fillMaxWidth(if (r.limitMin > 0) left / r.limitMin.toFloat() else 0f).height(6.dp).clip(RoundedCornerShape(99.dp)).background(Palette.Peach))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-            } else {
-                Spacer(Modifier.weight(1f))
+                AppCards(state, d)
             }
+            Spacer(Modifier.weight(1f))
 
             val messages by app.messages.collectAsStateWithLifecycle()
             val unread = messages.count { it.from == "parent" && !it.read }
-            OutlinedButton({ chatOpen = true }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) {
-                Text(if (unread > 0) "پیام از بابا و مامان (${Fa.num(unread)})" else "پیام به بابا و مامان")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)).clickable { chatOpen = true },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onBackground)
+                    Text("پیام به بابا و مامان", style = MaterialTheme.typography.labelLarge)
+                    if (unread > 0) {
+                        Text(
+                            Fa.num(unread), color = Color.White, style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clip(CircleShape).background(Palette.Orange).padding(horizontal = 7.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primary)
+                        .clickable { askTime = true },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(painterResource(R.drawable.ic_timer), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                    Text(
+                        "درخواست وقت بیشتر", color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold),
+                    )
+                }
+                Text(
+                    "درخواست برای بابا و مامان فرستاده می‌شه", style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                    color = sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                )
             }
-            Button(
-                { askTime = true }, Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            ) { Text("درخواست وقت بیشتر") }
         }
 
         if (askTime) RequestTimeDialog { askTime = false }
         if (askPin) PinDialog(onDismiss = { askPin = false }) { ok -> askPin = false; parentMode = ok }
         if (parentMode) ParentModeDialog(app) { parentMode = false }
+    }
+
+    /** "اپ‌هات" from the mockup: apps with their own cap, then always-allowed ones ("آزاد"). */
+    @Composable
+    private fun AppCards(state: KidState, d: ir.abrak.kid.enforce.Decision) {
+        val rules = state.policy?.rules?.apps.orEmpty()
+        val installed = state.appLabels.keys
+        val limited = rules.filter { it.mode == ir.abrak.core.AppMode.LIMIT && it.pkg in installed }
+        val free = rules.filter { it.mode == ir.abrak.core.AppMode.ALWAYS && it.pkg in installed }
+        val cards = (limited + free).take(6)
+        if (cards.isEmpty()) return
+        val colors = listOf(Palette.Peach, Palette.Lilac, Color(0xFF9FB0FF))
+        val track = Color.White.copy(alpha = 0.09f)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("اپ‌هات", style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            for (row in cards.chunked(2)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (r in row) {
+                        val i = cards.indexOf(r)
+                        val always = r.mode == ir.abrak.core.AppMode.ALWAYS
+                        val color = if (always) Palette.Mint else colors[i % colors.size]
+                        val left = d.perAppRemaining[r.pkg] ?: r.limitMin
+                        CardBox(Modifier.weight(1f), radius = 20.dp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        state.appLabels[r.pkg] ?: r.label.ifBlank { r.pkg }, style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                    )
+                                    Text(if (always) "آزاد" else "${Fa.num(left)} د", style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = color)
+                                }
+                                val fraction = if (always) 1f else if (r.limitMin > 0) left / r.limitMin.toFloat() else 0f
+                                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)).background(if (always) Palette.Mint.copy(alpha = 0.16f) else track)) {
+                                    if (!always) Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(99.dp)).background(color))
+                                }
+                            }
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 
     private fun statusLine(d: ir.abrak.kid.enforce.Decision): String = when (d.lockReason) {
