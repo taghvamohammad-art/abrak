@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,10 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +45,7 @@ import ir.abrak.core.AppMode
 import ir.abrak.kid.KidApp
 import ir.abrak.kid.R
 import ir.abrak.kid.enforce.LockReason
+import ir.abrak.kid.enforce.pinsPhone
 import ir.abrak.ui.AbrakLook
 import ir.abrak.ui.AbrakTheme
 import ir.abrak.ui.Mascot
@@ -89,6 +86,7 @@ class LockActivity : ComponentActivity() {
             LockReason.TIME_UP -> "امروز کافیه!" to
                 if (kid) "وقت بازی امروزت تموم شد. ابرک هم رفت بخوابه. فردا دوباره همدیگه رو می‌بینیم."
                 else "وقت امروزت تموم شد. اگه کار مهمی داری، از بابا و مامان وقت بخواه."
+            LockReason.SLEEP -> "وقت خوابه!" to "گوشی هم خوابیده. فردا صبح دوباره همدیگه رو می‌بینیم."
             LockReason.SCHEDULE -> "وقت استراحته" to "الان زمان استراحته. تلفن و برنامه‌های درسی همچنان باز هستند."
             LockReason.FULL, LockReason.LOCKED -> "گوشی فعلاً قفله" to "بابا یا مامان گوشی رو موقتاً قفل کرده‌اند."
             null -> "این برنامه الان باز نمی‌شه" to "این برنامه برای ${name.ifBlank { "تو" }} محدود شده. اگه لازمش داری، وقت بخواه."
@@ -96,13 +94,13 @@ class LockActivity : ComponentActivity() {
         val bg = if (kid) Palette.Sky else Palette.Night
         val tile = if (kid) Palette.SkyButton else Palette.NightCard
         Box(Modifier.fillMaxSize().background(bg)) {
-            Sky(kid)
+            if (kid) NightSky()
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.weight(0.9f))
-                Mascot(sleeping = reason == LockReason.TIME_UP || reason == LockReason.SCHEDULE)
+                Mascot(sleeping = reason == LockReason.TIME_UP || reason == LockReason.SCHEDULE || reason == LockReason.SLEEP)
                 Spacer(Modifier.height(18.dp))
                 Text(
                     title, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, lineHeight = 44.sp),
@@ -136,7 +134,7 @@ class LockActivity : ComponentActivity() {
                             }
                         }
                     }
-                    if (reason != LockReason.LOCKED && reason != LockReason.FULL) {
+                    if (reason != LockReason.LOCKED && !reason.pinsPhone) {
                         Text(
                             "از بابا و مامان وقت بخواه", color = if (kid) Palette.Sky else Palette.Night,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), textAlign = TextAlign.Center,
@@ -170,43 +168,6 @@ class LockActivity : ComponentActivity() {
                 else Text(letter.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleLarge)
             }
             Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = Color(0xFFD5DBF5), maxLines = 1)
-        }
-    }
-
-    /** Night sky from the mockup: crescent moon, stars, two sparkles and a hill. Kid look only. */
-    @Composable
-    private fun Sky(kid: Boolean) {
-        if (!kid) return
-        Canvas(Modifier.fillMaxSize()) {
-            // Mockup canvas is 390 x 844; place everything proportionally.
-            val sx = size.width / 390f
-            val sy = size.height / 844f
-            fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
-            drawCircle(Palette.Moon, 34f * sx, p(300f, 96f))
-            drawCircle(Palette.Sky, 30f * sx, p(316f, 86f))
-            val stars = listOf(
-                Triple(60f, 70f, 2f to 0.8f), Triple(120f, 140f, 1.5f to 0.6f), Triple(210f, 60f, 2.5f to 0.9f),
-                Triple(350f, 190f, 1.5f to 0.6f), Triple(40f, 230f, 2f to 0.7f), Triple(250f, 170f, 1.5f to 0.5f),
-                Triple(170f, 110f, 1.2f to 0.5f),
-            )
-            for ((x, y, ra) in stars) drawCircle(Color.White.copy(alpha = ra.second), ra.first * sx, p(x, y))
-            fun sparkle(cx: Float, cy: Float, r: Float, alpha: Float) {
-                val path = Path().apply {
-                    moveTo(cx * sx, (cy - r) * sy)
-                    lineTo((cx + r * 0.3f) * sx, (cy - r * 0.3f) * sy)
-                    lineTo((cx + r) * sx, cy * sy)
-                    lineTo((cx + r * 0.3f) * sx, (cy + r * 0.3f) * sy)
-                    lineTo(cx * sx, (cy + r) * sy)
-                    lineTo((cx - r * 0.3f) * sx, (cy + r * 0.3f) * sy)
-                    lineTo((cx - r) * sx, cy * sy)
-                    lineTo((cx - r * 0.3f) * sx, (cy - r * 0.3f) * sy)
-                    close()
-                }
-                drawPath(path, Palette.Moon.copy(alpha = alpha))
-            }
-            sparkle(90f, 47f, 7f, 1f)
-            sparkle(330f, 275.5f, 5.5f, 0.8f)
-            drawOval(Palette.SkyHill, topLeft = p(195f - 330f, 880f - 170f), size = Size(660f * sx, 340f * sy))
         }
     }
 

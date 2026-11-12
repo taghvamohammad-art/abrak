@@ -16,6 +16,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.kid.KidApp
 import ir.abrak.kid.enforce.LockReason
+import ir.abrak.kid.enforce.pinsPhone
+import ir.abrak.core.Fa
 import ir.abrak.ui.AbrakLook
 import ir.abrak.ui.AbrakTheme
 import ir.abrak.ui.Mascot
@@ -54,12 +63,17 @@ class KioskActivity : ComponentActivity() {
         })
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
-            val active = state.decision?.lockReason == LockReason.FULL ||
-                (state.decision == null && state.policy?.rules?.fullLock == true)
+            val reason = state.decision?.lockReason
+            val active = reason.pinsPhone || (state.decision == null && state.policy?.rules?.fullLock == true)
             LaunchedEffect(active) { if (!active && state.decision != null) leave() }
             val kid = MainActivity.lookFor(state) == AbrakLook.KID
-            AbrakTheme(if (kid) AbrakLook.KID else AbrakLook.TEEN) {
-                Content(kid, state.policy?.childName.orEmpty(), state.policy?.rules?.contacts.orEmpty())
+            val name = state.policy?.childName.orEmpty()
+            val contacts = state.policy?.rules?.contacts.orEmpty()
+            if (reason == LockReason.SLEEP) {
+                // Bedtime looks the same for every age: the sleepy night sky.
+                AbrakTheme(AbrakLook.KID) { Bedtime(name, state.decision?.scheduleEnd, contacts) }
+            } else {
+                AbrakTheme(if (kid) AbrakLook.KID else AbrakLook.TEEN) { Content(kid, name, contacts) }
             }
         }
     }
@@ -73,13 +87,60 @@ class KioskActivity : ComponentActivity() {
     /** Pins only when the device owner allows it; otherwise Android would ask the child. */
     private fun pin() {
         if (!app.admin.canPin) return
-        if (app.state.value.decision?.lockReason != LockReason.FULL && app.store.policy?.rules?.fullLock != true) return
+        if (!app.state.value.decision?.lockReason.pinsPhone && app.store.policy?.rules?.fullLock != true) return
         runCatching { startLockTask() }.onFailure { Log.w("AbrakKiosk", "startLockTask: ${it.message}") }
     }
 
     private fun leave() {
         runCatching { stopLockTask() }
         finish()
+    }
+
+    /**
+     * "وقت خوابه!" with the sleeping cloud from the mockup. No chat at night;
+     * only calls to the parents' numbers. Long press on the title: parent PIN.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun Bedtime(name: String, end: String?, contacts: List<ir.abrak.core.Contact>) {
+        var askPin by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize().background(Palette.Sky)) {
+            NightSky()
+            Column(
+                Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.weight(0.9f))
+                Mascot(sleeping = true)
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    "وقت خوابه!", style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, lineHeight = 44.sp),
+                    color = Color.White, textAlign = TextAlign.Center,
+                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { askPin = true }),
+                )
+                Spacer(Modifier.height(10.dp))
+                // "07:00" -> " ساعت ۷", "06:30" -> " ساعت ۶:۳۰"
+                val morning = end?.takeIf { it.length == 5 }?.let { e ->
+                    val h = e.substring(0, 2).toIntOrNull() ?: return@let ""
+                    val m = e.substring(3, 5)
+                    " ساعت ${Fa.num(h)}" + if (m == "00") "" else ":${Fa.digits(m)}"
+                } ?: ""
+                Text(
+                    "${name.ifBlank { "عزیزم" }}، ابرک هم رفت بخوابه. فردا$morning دوباره همدیگه رو می‌بینیم. شب بخیر!",
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp), color = Color(0xFFD5DBF5),
+                    textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 290.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                CallButtons(contacts, kid = true)
+            }
+        }
+        if (askPin) PinDialog(onDismiss = { askPin = false }) { ok ->
+            askPin = false
+            if (ok) {
+                app.store.fullLockBypass = app.store.policy?.version ?: -1
+                app.scope.launch { app.tick() }
+            }
+        }
     }
 
     @OptIn(ExperimentalFoundationApi::class)

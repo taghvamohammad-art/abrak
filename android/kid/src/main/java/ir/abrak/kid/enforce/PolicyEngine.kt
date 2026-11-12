@@ -7,8 +7,15 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-/** FULL: the phone is pinned to ابرک (only chat and calls to the parents). */
-enum class LockReason { FULL, LOCKED, SCHEDULE, TIME_UP }
+/**
+ * FULL: the phone is pinned to ابرک (only chat and calls to the parents).
+ * SLEEP: a "sleep" schedule is on; pinned the same way, with the sleepy
+ * screen and no chat, until the schedule ends.
+ */
+enum class LockReason { FULL, SLEEP, LOCKED, SCHEDULE, TIME_UP }
+
+/** Lock reasons that pin the phone to ابرک's kiosk screen. */
+val LockReason?.pinsPhone: Boolean get() = this == LockReason.FULL || this == LockReason.SLEEP
 
 data class Decision(
     val date: LocalDate,
@@ -17,6 +24,8 @@ data class Decision(
     val remainingMin: Int,
     val lockReason: LockReason?,
     val scheduleName: String?,
+    /** "HH:MM" the active schedule ends, for "see you at 7". */
+    val scheduleEnd: String? = null,
     /** Packages that must not open right now. */
     val blocked: Set<String>,
     /** Remaining minutes for apps with their own limit. */
@@ -61,10 +70,14 @@ object PolicyEngine {
         val used = usageMin.filterKeys { it !in exempt }.values.sum()
         val remaining = (limit - used).coerceAtLeast(0)
 
-        val active = rules.schedules.firstOrNull { inWindow(it, now) }
+        val windows = rules.schedules.filter { inWindow(it, now) }
+        val active = windows.firstOrNull { it.kind == "sleep" } ?: windows.firstOrNull()
         val full = rules.fullLock && !fullLockBypassed
+        // Bedtime closes everything, messengers and "always" apps included.
+        val sleeping = active?.kind == "sleep" && !fullLockBypassed
         val reason = when {
             full -> LockReason.FULL
+            sleeping -> LockReason.SLEEP
             rules.locked -> LockReason.LOCKED
             active != null -> LockReason.SCHEDULE
             remaining <= 0 -> LockReason.TIME_UP
@@ -88,11 +101,11 @@ object PolicyEngine {
         if (reason != null) blocked += launchable
         // Under a full lock even "always" apps close; only essentials (launcher,
         // keyboard, dialer…) stay unsuspended so the phone itself keeps working.
-        blocked -= if (full) essentials else exempt
+        blocked -= if (full || sleeping) essentials else exempt
 
         return Decision(
             date = today, limitMin = limit, usedMin = used, remainingMin = remaining,
-            lockReason = reason, scheduleName = active?.name, blocked = blocked,
+            lockReason = reason, scheduleName = active?.name, scheduleEnd = active?.end, blocked = blocked,
             perAppRemaining = perApp, internetBlocked = rules.internetBlocked,
             minutesUntilScheduleChange = minutesToNextEdge(rules.schedules, now),
         )
