@@ -25,6 +25,9 @@ object Palette {
     val Ink = Color(0xFF141B2D)
     val Sub = Color(0xFF5B6478)
     val Ground = Color(0xFFF2F4F8)
+    /** Parent app canvas (lavender) and its hero header. */
+    val Lavender = Color(0xFFF4F2FF)
+    val HeroDeep = Color(0xFF5262DA)
     val Card = Color(0xFFFFFFFF)
     val Indigo = Color(0xFF3B4CCA)
     val Green = Color(0xFF12A37F)
@@ -95,7 +98,7 @@ fun AbrakTheme(look: AbrakLook = AbrakLook.PARENT, content: @Composable () -> Un
     val scheme: ColorScheme = when (look) {
         AbrakLook.PARENT -> lightColorScheme(
             primary = Palette.Ink, onPrimary = Color.White, secondary = Palette.Green,
-            background = Palette.Ground, surface = Palette.Card, onSurface = Palette.Ink,
+            background = Palette.Lavender, surface = Palette.Card, onSurface = Palette.Ink,
             onBackground = Palette.Ink, surfaceVariant = Palette.Ground, onSurfaceVariant = Palette.Sub,
             error = Color(0xFFB42323),
         )

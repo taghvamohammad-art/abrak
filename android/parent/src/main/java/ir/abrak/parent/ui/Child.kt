@@ -111,32 +111,36 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
         ) {
             if (failed) Banner("به سرور وصل نیستیم؛ اطلاعات ممکنه قدیمی باشه.", Palette.OrangeSoft, Palette.OrangeText)
 
-            CardBox(Modifier.fillMaxWidth(), radius = 30.dp) {
+            val tint = tintOf(app.state.value.overview, id)
+            CardBox(Modifier.fillMaxWidth(), radius = 30.dp, color = tint.bg) {
                 Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TimeRing(d.remainingMin, d.limitMin, size = 230.dp, stroke = 18.dp, locked = d.locked || d.fullLock) {
+                    TimeRing(
+                        d.remainingMin, d.limitMin, size = 230.dp, stroke = 18.dp, locked = d.locked || d.fullLock,
+                        ringColor = tint.ring, trackColor = tint.track, innerColor = Color.White,
+                    ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(if (d.fullLock) "قفل کامل" else "مانده امروز", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, lineHeight = 52.sp))
-                            Text("از ${Fa.duration(d.limitMin)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (d.fullLock) "قفل کامل" else "مانده امروز", style = MaterialTheme.typography.bodyMedium, color = tint.sub)
+                            Text(Fa.clock(d.remainingMin), color = tint.title, style = MaterialTheme.typography.displayLarge.copy(fontSize = 46.sp, lineHeight = 52.sp))
+                            Text("از ${Fa.duration(d.limitMin)}", style = MaterialTheme.typography.bodyMedium, color = tint.sub)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val enabled = !actions.busy
-                        AdjustButton("−", Palette.Ground, Palette.Ink, Modifier.width(56.dp), enabled && d.limitMin > 0) {
+                        AdjustButton("−", Color.White, Palette.Ink, Modifier.width(56.dp), enabled && d.limitMin > 0) {
                             actions.run("${Fa.duration(15)} از وقت امروز کم شد") { app.call { it.adjust(id, -15) }; load() }
                         }
                         for (m in listOf(15, 30)) {
-                            AdjustButton("+${Fa.num(m)}", Palette.GreenSoft, Palette.GreenText, Modifier.weight(1f), enabled) {
+                            AdjustButton("+${Fa.num(m)}", Color.White, tint.title, Modifier.weight(1f), enabled) {
                                 actions.run("${Fa.duration(m)} به وقت امروز اضافه شد") { app.call { it.adjust(id, m) }; load() }
                             }
                         }
-                        AdjustButton("+۱ ساعت", Palette.Green, Color.White, Modifier.weight(1.3f), enabled) {
+                        AdjustButton("+۱ ساعت", tint.ring, Color.White, Modifier.weight(1.3f), enabled) {
                             actions.run("${Fa.duration(60)} به وقت امروز اضافه شد") { app.call { it.adjust(id, 60) }; load() }
                         }
                     }
                     Text(
                         syncLine(d) + " · مقدار دلخواه",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = tint.sub,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { custom = true }.padding(6.dp),
                     )
                 }

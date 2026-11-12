@@ -1,6 +1,10 @@
 package ir.abrak.parent.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,28 +79,32 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
             }
         }
     }
+    val side = Modifier.padding(horizontal = 18.dp)
+    val sleep = o?.children?.firstOrNull()?.let { details[it.id] }?.rules?.schedules?.firstOrNull { it.kind == "sleep" }
 
-    LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(Fa.dateTitle(LocalDate.now()), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(Format.greeting(LocalTime.now().hour), style = MaterialTheme.typography.headlineMedium)
-                }
-                SquareButton(R.drawable.ic_bell, "هشدارها", { go(Screen.Alerts) }, dot = (o?.unackedAlerts ?: 0) > 0)
-            }
+            Hero(
+                name = app.store.parentName,
+                online = o?.children?.count { c -> c.devices.any { it.online } },
+                requests = o?.pendingRequests?.size ?: 0,
+                sleep = sleep?.let { "خواب از ${Fa.digits(it.start)}" },
+                alertDot = (o?.unackedAlerts ?: 0) > 0,
+                onBell = { go(Screen.Alerts) },
+            )
         }
 
         if (state.offline) item {
-            Banner("به سرور وصل نیستیم؛ اطلاعات ممکنه قدیمی باشه.", Palette.OrangeSoft, Palette.OrangeText, "تلاش دوباره") {
-                actions.run { app.refresh() }
+            Box(side) {
+                Banner("به سرور وصل نیستیم؛ اطلاعات ممکنه قدیمی باشه.", Palette.OrangeSoft, Palette.OrangeText, "تلاش دوباره") {
+                    actions.run { app.refresh() }
+                }
             }
         }
         if (state.update != null) item {
-            Banner("نسخه‌ی ${Fa.digits(state.update.versionName)} کودک‌بان آماده است.", Palette.VioletSoft, Palette.Violet, "به‌روزرسانی") { go(Screen.Settings) }
+            Box(side) {
+                Banner("نسخه‌ی ${Fa.digits(state.update.versionName)} کودک‌بان آماده است.", Palette.VioletSoft, Palette.Violet, "به‌روزرسانی") { go(Screen.Settings) }
+            }
         }
 
         if (o == null) {
@@ -106,15 +114,17 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
 
         val names = o.children.associate { it.id to it.name }
         items(o.pendingRequests, key = { "r" + it.id }) { q ->
-            RequestCard(
-                q, names[q.childId] ?: "فرزند", actions.busy,
-                onApprove = { m -> actions.run("${Fa.duration(m)} به وقت امروز اضافه شد") { app.call { it.approve(q.id, m) }; app.refresh() } },
-                onDeny = { actions.run("درخواست رد شد") { app.call { it.deny(q.id) }; app.refresh() } },
-            )
+            Box(side) {
+                RequestCard(
+                    q, names[q.childId] ?: "فرزند", actions.busy,
+                    onApprove = { m -> actions.run("${Fa.duration(m)} به وقت امروز اضافه شد") { app.call { it.approve(q.id, m) }; app.refresh() } },
+                    onDeny = { actions.run("درخواست رد شد") { app.call { it.deny(q.id) }; app.refresh() } },
+                )
+            }
         }
 
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(side.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("بچه‌ها", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), modifier = Modifier.weight(1f))
                 Text(
                     "افزودن", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
@@ -124,7 +134,7 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
         }
 
         if (o.children.isEmpty()) item {
-            CardBox(Modifier.fillMaxWidth()) {
+            CardBox(side.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Mascot(sleeping = true)
                     Text("هنوز بچه‌ای اضافه نشده", style = MaterialTheme.typography.titleLarge)
@@ -136,19 +146,18 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
                 }
             }
         }
-        items(o.children, key = { "c" + it.id }) { c -> ChildCard(c, details[c.id]) { go(Screen.Child(c.id)) } }
+        items(o.children, key = { "c" + it.id }) { c ->
+            Box(side) { ChildCard(c, details[c.id], tintOf(o, c.id)) { go(Screen.Child(c.id)) } }
+        }
 
         if (o.children.isNotEmpty()) item {
-            val first = o.children.first()
-            val sleep = details[first.id]?.rules?.schedules?.firstOrNull { it.kind == "sleep" }
             val devices = o.children.flatMap { it.devices }
             val healthy = o.unackedAlerts == 0 && devices.all { it.permissionsOk }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                InfoTile(
-                    R.drawable.ic_moon, "حالت خواب",
+            Row(side, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SleepTile(
                     if (sleep != null) "${Fa.digits(sleep.start)} تا ${Fa.digits(sleep.end)}" else "تنظیم نشده",
-                    dark = true, modifier = Modifier.weight(1f),
-                ) { go(Screen.Rules(first.id)) }
+                    Modifier.weight(1f),
+                ) { go(Screen.Rules(o.children.first().id)) }
                 InfoTile(
                     R.drawable.ic_shield, "محافظ گوشی‌ها",
                     when {
@@ -175,12 +184,69 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
     )
 }
 
+/** Indigo header with greeting, family summary and ابرک peeking out under the cards. */
+@Composable
+private fun Hero(name: String, online: Int?, requests: Int, sleep: String?, alertDot: Boolean, onBell: () -> Unit) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)).background(Palette.Indigo)) {
+        // The cloud sits at the far (left) side, lower edge.
+        Mascot(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 6.dp).size(104.dp, 76.dp), sleeping = false)
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(Fa.dateTitle(LocalDate.now()), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC8CFFF))
+                    val greet = Format.greeting(LocalTime.now().hour)
+                    Text(
+                        if (name.isBlank()) greet else "$greet، $name", color = Color.White,
+                        style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(Palette.HeroDeep).clickable(onClick = onBell),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_bell), "هشدارها", Modifier.size(21.dp), tint = Color.White)
+                    if (alertDot) Box(Modifier.align(Alignment.TopStart).padding(start = 11.dp, top = 10.dp).size(8.dp).clip(CircleShape).background(Palette.Peach))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 110.dp)) {
+                if (online != null) HeroPill("${Fa.num(online)} آنلاین")
+                if (requests > 0) HeroPill("${Fa.num(requests)} درخواست")
+                if (sleep != null) HeroPill(sleep)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroPill(text: String) {
+    Text(
+        text, color = Color.White, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(Palette.HeroDeep).padding(horizontal = 12.dp, vertical = 5.dp),
+    )
+}
+
+/** Night-sky tile: bedtime at a glance. */
+@Composable
+private fun SleepTile(value: String, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.clip(RoundedCornerShape(22.dp)).background(Palette.Sky).clickable(onClick = onClick)) {
+        Canvas(Modifier.matchParentSize()) {
+            val dots = listOf(0.18f to 0.2f, 0.32f to 0.42f, 0.1f to 0.55f, 0.26f to 0.75f)
+            for ((x, y) in dots) drawCircle(Color.White.copy(alpha = 0.7f), 1.6.dp.toPx(), Offset(size.width * x, size.height * y))
+        }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(painterResource(R.drawable.ic_moon), null, Modifier.size(22.dp), tint = Palette.Moon)
+            Text("حالت خواب", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC8CFE6))
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp), color = Color.White, maxLines = 1)
+        }
+    }
+}
+
 @Composable
 private fun RequestCard(q: TimeRequest, child: String, busy: Boolean, onApprove: (Int) -> Unit, onDeny: () -> Unit) {
-    CardBox(Modifier.fillMaxWidth(), color = Palette.Cream) {
+    CardBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(child, Palette.Orange, Color.White, size = 40)
+                Avatar(child, Color(0xFFFFE6D3), Color(0xFFB4561E), size = 40)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("$child ${Fa.duration(q.minutes)} وقت بیشتر خواسته", style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp))
                     val reason = if (q.reason.isBlank()) "" else "«${q.reason}» · "
@@ -188,13 +254,13 @@ private fun RequestCard(q: TimeRequest, child: String, busy: Boolean, onApprove:
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PrimaryButton("تأیید ${Fa.duration(q.minutes)}", { onApprove(q.minutes) }, Modifier.weight(1f), enabled = !busy, height = 44, radius = 14)
+                PrimaryButton("تأیید ${Fa.duration(q.minutes)}", { onApprove(q.minutes) }, Modifier.weight(1f), enabled = !busy, color = Palette.Green, height = 44, radius = 14)
                 // Offer a smaller grant when it makes sense.
                 val less = if (q.minutes > 30) 30 else if (q.minutes > 15) 15 else 0
                 if (less > 0) {
                     Text(
                         Fa.duration(less), style = MaterialTheme.typography.labelLarge, color = Palette.Ink,
-                        modifier = Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White)
+                        modifier = Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(Palette.Ground)
                             .clickable(enabled = !busy) { onApprove(less) }.padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
@@ -205,32 +271,39 @@ private fun RequestCard(q: TimeRequest, child: String, busy: Boolean, onApprove:
 }
 
 @Composable
-private fun ChildCard(c: ChildSummary, detail: ChildDetail?, onClick: () -> Unit) {
-    CardBox(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).clickable(onClick = onClick)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            TimeRing(c.remainingMin, c.limitMin, size = 88.dp, stroke = 10.dp, locked = c.locked || c.fullLock) {
-                Text(Fa.clock(c.remainingMin), style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(c.name, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    StatusChip(c)
-                }
+private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(tint.bg).clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        TimeRing(
+            c.remainingMin, c.limitMin, size = 84.dp, stroke = 10.dp, locked = c.locked || c.fullLock,
+            ringColor = tint.ring, trackColor = tint.track, innerColor = Color.White,
+        ) {
+            Text(Fa.clock(c.remainingMin), color = tint.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "${Fa.duration(c.remainingMin)} از ${Fa.duration(c.limitMin)} مانده",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    c.name, color = tint.title, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                val dev = c.devices.firstOrNull { it.online } ?: c.devices.firstOrNull()
-                val now = when {
-                    dev == null -> "گوشی وصل نشده"
-                    !dev.online -> "آخرین ارتباط: ${Format.ago(dev.lastSeen)}"
-                    dev.foreground.isBlank() -> "الان: صفحه خاموش"
-                    else -> "الان: ${detail?.let { appLabels(it)[dev.foreground] } ?: dev.foreground.substringAfterLast('.')}"
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(14.dp), tint = Palette.Sub)
-                    Text(now, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                StatusChip(c)
+            }
+            Text(
+                "${Fa.duration(c.remainingMin)} از ${Fa.duration(c.limitMin)} مانده",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = tint.sub,
+            )
+            val dev = c.devices.firstOrNull { it.online } ?: c.devices.firstOrNull()
+            val now = when {
+                dev == null -> "گوشی وصل نشده"
+                !dev.online -> "آخرین ارتباط: ${Format.ago(dev.lastSeen)}"
+                dev.foreground.isBlank() -> "الان: صفحه خاموش"
+                else -> "الان: ${detail?.let { appLabels(it)[dev.foreground] } ?: dev.foreground.substringAfterLast('.')}"
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(14.dp), tint = tint.sub)
+                Text(now, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = tint.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -246,20 +319,20 @@ fun StatusChip(c: ChildSummary) {
         c.fullLock -> Chip("قفل کامل", Color.White, Palette.Ink)
         c.locked -> Chip("قفل", Palette.Violet, Palette.VioletSoft)
         c.remainingMin <= 0 -> Chip("وقت تمام", Palette.OrangeText, Palette.OrangeSoft)
-        !online -> Chip("آفلاین", Palette.Sub, Palette.Ground)
-        c.limitMin > 0 && c.remainingMin * 4 < c.limitMin -> Chip("رو به اتمام", Palette.OrangeText, Palette.OrangeSoft)
-        else -> Chip("آنلاین", Palette.GreenText, Palette.GreenSoft)
+        !online -> Chip("آفلاین", Palette.Sub, Color.White)
+        c.limitMin > 0 && c.remainingMin * 4 < c.limitMin -> Chip("رو به اتمام", Palette.OrangeText, Color.White)
+        else -> Chip("آنلاین", Palette.GreenText, Color.White)
     }
 }
 
 @Composable
 private fun InfoTile(icon: Int, label: String, value: String, dark: Boolean, modifier: Modifier = Modifier, warn: Boolean = false, onClick: () -> Unit) {
     val fg = if (dark) Color.White else Palette.Ink
-    CardBox(modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick), color = if (dark) Palette.Ink else MaterialTheme.colorScheme.surface, radius = 22.dp) {
+    CardBox(modifier.clip(RoundedCornerShape(22.dp)).clickable(onClick = onClick), color = if (dark) Palette.Ink else if (warn) Palette.OrangeSoft else Palette.VioletSoft, radius = 22.dp) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (dark) Color(0xFF9FB0FF) else if (warn) Palette.Orange else Palette.Indigo)
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (dark) Color(0xFFC8CFE6) else Palette.Sub)
-            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp), color = if (warn) Palette.OrangeText else fg, maxLines = 1)
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = if (dark) Color(0xFF9FB0FF) else if (warn) Palette.Orange else Palette.Violet)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (dark) Color(0xFFC8CFE6) else if (warn) Palette.OrangeText else Color(0xFF5B4FB0))
+            Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp), color = if (warn) Palette.OrangeText else if (dark) fg else Color(0xFF3B2F99), maxLines = 1)
         }
     }
 }

@@ -52,6 +52,11 @@ fun TimeRing(
     dark: Boolean = false,
     /** Thin dotted inner circle from the teen home mockup. */
     dotted: Boolean = false,
+    /** A child's own colours (parent app); null keeps the green/orange states. */
+    ringColor: Color? = null,
+    trackColor: Color? = null,
+    /** Fill inside the ring, e.g. white on a tinted card. */
+    innerColor: Color? = null,
     center: @Composable () -> Unit = {},
 ) {
     val ratio = if (limitMin <= 0) 0f else (remainingMin.toFloat() / limitMin).coerceIn(0f, 1f)
@@ -60,6 +65,7 @@ fun TimeRing(
     val color by animateColorAsState(
         when {
             locked -> Color(0xFF9AA3B5)
+            ringColor != null -> ringColor
             low -> if (dark) Palette.Peach else Palette.Orange
             else -> if (dark) Palette.Mint else Palette.Green
         },
@@ -68,6 +74,7 @@ fun TimeRing(
     val track = when {
         dark -> Palette.NightTrack
         locked -> Color(0xFFEEF0F4)
+        trackColor != null -> trackColor
         low -> Palette.OrangeSoft
         else -> Palette.GreenSoft
     }
@@ -79,6 +86,7 @@ fun TimeRing(
             val sw = stroke.toPx()
             val inset = sw / 2
             val arcSize = Size(this.size.width - sw, this.size.height - sw)
+            if (innerColor != null) drawCircle(innerColor, this.size.minDimension / 2 - sw / 2)
             drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(sw))
             if (dotted) {
                 val r = this.size.minDimension / 2 - sw - 12.dp.toPx()
