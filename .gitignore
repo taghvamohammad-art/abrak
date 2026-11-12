@@ -1,0 +1,17 @@
+# secrets — never commit
+*.key
+keys/
+ca/
+tls/
+data/
+*.jks
+*.keystore
+local.properties
+# build output
+/server/abrak-server
+/server/abrakctl
+*.tar
+.gradle/
+build/
+.idea/
+*.iml

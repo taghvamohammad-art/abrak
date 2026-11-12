@@ -1,0 +1,121 @@
+// abrak-server: backend for the کودک‌بان (parent) and ابرک (child) apps.
+//
+// All configuration is through environment variables so it maps directly to
+// RouterOS container envs:
+//
+//	ABRAK_DATA         data directory (default /data)
+//	ABRAK_LISTEN       listen address (default :8443)
+//	ABRAK_TLS_CERT     default $ABRAK_DATA/tls/server.crt
+//	ABRAK_TLS_KEY      default $ABRAK_DATA/tls/server.key
+//	ABRAK_INSECURE_HTTP=1  serve plain HTTP (only for local testing)
+//	ABRAK_TIMEZONE     default Asia/Tehran
+//	ABRAK_OFFLINE_ALERT  e.g. 30m (default)
+//	ABRAK_UPDATE_SOURCE  URL of signed update index on GitHub (optional)
+//	ABRAK_UPDATE_PUBKEY  base64 Ed25519 public key that signs the update index
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+	_ "time/tzdata" // the scratch container has no zoneinfo
+
+	"github.com/taghvamohammad-art/abrak/server/internal/api"
+	"github.com/taghvamohammad-art/abrak/server/internal/signed"
+	"github.com/taghvamohammad-art/abrak/server/internal/store"
+	"github.com/taghvamohammad-art/abrak/server/internal/updates"
+)
+
+var version = "dev"
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.LUTC)
+	data := env("ABRAK_DATA", "/data")
+	st, err := store.Open(filepath.Join(data, "state.json"))
+	if err != nil {
+		log.Fatalf("open store: %v", err)
+	}
+
+	offline, err := time.ParseDuration(env("ABRAK_OFFLINE_ALERT", "30m"))
+	if err != nil {
+		log.Fatalf("ABRAK_OFFLINE_ALERT: %v", err)
+	}
+
+	var mirror *updates.Mirror
+	if pk := os.Getenv("ABRAK_UPDATE_PUBKEY"); pk != "" {
+		pub, err := signed.DecodePublic(pk)
+		if err != nil {
+			log.Fatalf("ABRAK_UPDATE_PUBKEY: %v", err)
+		}
+		mirror = &updates.Mirror{Dir: filepath.Join(data, "updates"), Source: os.Getenv("ABRAK_UPDATE_SOURCE"), Pub: pub}
+		if err := mirror.Load(); err != nil {
+			log.Printf("update mirror: %v", err)
+		}
+	} else {
+		log.Printf("update mirror disabled (ABRAK_UPDATE_PUBKEY not set)")
+	}
+
+	srv := api.New(api.Config{DefaultTimezone: env("ABRAK_TIMEZONE", "Asia/Tehran"), OfflineAfter: offline}, st, mirror)
+	code, err := srv.EnsureSetupCode()
+	if err != nil {
+		log.Fatalf("setup code: %v", err)
+	}
+	if code != "" {
+		log.Printf("================================================")
+		log.Printf("  SETUP CODE (enter it in the parent app): %s", code)
+		log.Printf("================================================")
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	go srv.RunMonitor(ctx)
+	if mirror != nil {
+		go mirror.Run(ctx)
+	}
+
+	hs := &http.Server{
+		Addr:              env("ABRAK_LISTEN", ":8443"),
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		// No WriteTimeout: the SSE event streams are long-lived.
+		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+	}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		hs.Shutdown(sctx)
+	}()
+
+	log.Printf("abrak-server %s listening on %s", version, hs.Addr)
+	if os.Getenv("ABRAK_INSECURE_HTTP") == "1" {
+		log.Printf("WARNING: plain HTTP, for local testing only")
+		err = hs.ListenAndServe()
+	} else {
+		certFile := env("ABRAK_TLS_CERT", filepath.Join(data, "tls", "server.crt"))
+		keyFile := env("ABRAK_TLS_KEY", filepath.Join(data, "tls", "server.key"))
+		if err := ensureTLS(filepath.Join(data, "tls"), certFile, keyFile); err != nil {
+			log.Fatalf("TLS: %v", err)
+		}
+		err = hs.ListenAndServeTLS(certFile, keyFile)
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+}

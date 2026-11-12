@@ -1,0 +1,180 @@
+// Package model holds the persisted data types of the Abrak server.
+package model
+
+import "time"
+
+// Rules is everything a parent configures for one child. The device receives
+// it inside Policy and enforces it offline.
+type Rules struct {
+	DailyLimitMin   int        `json:"daily_limit_min"`
+	Schedules       []Schedule `json:"schedules"`
+	Apps            []AppRule  `json:"apps"`
+	Locked          bool       `json:"locked"`
+	InternetBlocked bool       `json:"internet_blocked"`
+	ApproveNewApps  bool       `json:"approve_new_apps"`
+	BlockVPNApps    bool       `json:"block_vpn_apps"`
+}
+
+// Schedule is a recurring window (e.g. sleep 22:00-07:00). End before Start
+// means the window crosses midnight. Days uses Go's weekday numbering
+// (0 = Sunday ... 6 = Saturday); empty means every day.
+type Schedule struct {
+	Name  string `json:"name"`
+	Kind  string `json:"kind"` // sleep | school | custom
+	Days  []int  `json:"days"`
+	Start string `json:"start"` // HH:MM
+	End   string `json:"end"`   // HH:MM
+}
+
+// AppRule modes.
+const (
+	AppAllow  = "allow"  // counted against the daily limit
+	AppLimit  = "limit"  // own per-app limit, also counted against the daily limit
+	AppBlock  = "block"  // never opens
+	AppAlways = "always" // always opens, never counted (phone, school apps)
+)
+
+type AppRule struct {
+	Package  string `json:"package"`
+	Label    string `json:"label,omitempty"`
+	Mode     string `json:"mode"`
+	LimitMin int    `json:"limit_min,omitempty"`
+}
+
+type Family struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Timezone string    `json:"timezone"`
+	Created  time.Time `json:"created"`
+}
+
+type Parent struct {
+	ID        string    `json:"id"`
+	FamilyID  string    `json:"family_id"`
+	Name      string    `json:"name"`
+	TokenHash string    `json:"token_hash"`
+	Created   time.Time `json:"created"`
+}
+
+type DayUsage struct {
+	UsedMin int            `json:"used_min"`
+	Apps    map[string]int `json:"apps"`
+}
+
+type Child struct {
+	ID        string              `json:"id"`
+	FamilyID  string              `json:"family_id"`
+	Name      string              `json:"name"`
+	BirthYear int                 `json:"birth_year,omitempty"`
+	Rules     Rules               `json:"rules"`
+	PolicyVer int64               `json:"policy_version"`
+	Adjust    map[string]int      `json:"adjust"`  // date (YYYY-MM-DD) -> extra minutes (may be negative)
+	History   map[string]DayUsage `json:"history"` // date -> usage, pruned
+	Created   time.Time           `json:"created"`
+}
+
+type DeviceStatus struct {
+	Date          string         `json:"date"`
+	UsedMin       int            `json:"used_min"`
+	Apps          map[string]int `json:"apps"`
+	Foreground    string         `json:"foreground,omitempty"`
+	Battery       int            `json:"battery"`
+	PermissionsOK bool           `json:"permissions_ok"`
+	ClockSkewSec  int            `json:"clock_skew_sec"`
+	AppVersion    int            `json:"app_version"`
+}
+
+type Device struct {
+	ID             string       `json:"id"`
+	ChildID        string       `json:"child_id"`
+	TokenHash      string       `json:"token_hash"`
+	Model          string       `json:"model"`
+	Android        int          `json:"android_sdk"`
+	Mode           string       `json:"mode"` // full | light
+	Created        time.Time    `json:"created"`
+	LastSeen       time.Time    `json:"last_seen"`
+	AppliedVer     int64        `json:"applied_version"`
+	Status         DeviceStatus `json:"status"`
+	OfflineAlerted bool         `json:"offline_alerted"`
+}
+
+type Pairing struct {
+	Code    string    `json:"code"`
+	ChildID string    `json:"child_id"`
+	Expires time.Time `json:"expires"`
+}
+
+const (
+	ReqPending  = "pending"
+	ReqApproved = "approved"
+	ReqDenied   = "denied"
+)
+
+type TimeRequest struct {
+	ID       string    `json:"id"`
+	ChildID  string    `json:"child_id"`
+	DeviceID string    `json:"device_id"`
+	Minutes  int       `json:"minutes"`
+	Reason   string    `json:"reason"`
+	Status   string    `json:"status"`
+	Granted  int       `json:"granted,omitempty"`
+	Created  time.Time `json:"created"`
+	Decided  time.Time `json:"decided,omitempty"`
+}
+
+type Alert struct {
+	ID       string    `json:"id"`
+	ChildID  string    `json:"child_id"`
+	DeviceID string    `json:"device_id,omitempty"`
+	Type     string    `json:"type"`
+	Detail   string    `json:"detail,omitempty"`
+	Created  time.Time `json:"created"`
+	Acked    bool      `json:"acked"`
+}
+
+// State is the whole database. It is small (one or a few families) and is
+// persisted as one JSON file; the store package hides this behind methods so
+// it can move to SQLite when the product goes multi-tenant at scale.
+type State struct {
+	SchemaVersion int                     `json:"schema_version"`
+	SetupCode     string                  `json:"setup_code,omitempty"`
+	Families      map[string]*Family      `json:"families"`
+	Parents       map[string]*Parent      `json:"parents"`
+	Children      map[string]*Child       `json:"children"`
+	Devices       map[string]*Device      `json:"devices"`
+	Pairings      map[string]*Pairing     `json:"pairings"`
+	Requests      map[string]*TimeRequest `json:"requests"`
+	Alerts        map[string]*Alert       `json:"alerts"`
+}
+
+func NewState() *State {
+	return &State{
+		SchemaVersion: 1,
+		Families:      map[string]*Family{},
+		Parents:       map[string]*Parent{},
+		Children:      map[string]*Child{},
+		Devices:       map[string]*Device{},
+		Pairings:      map[string]*Pairing{},
+		Requests:      map[string]*TimeRequest{},
+		Alerts:        map[string]*Alert{},
+	}
+}
+
+// DefaultRules is what a new child starts with.
+func DefaultRules() Rules {
+	return Rules{
+		DailyLimitMin: 180,
+		Schedules: []Schedule{
+			{Name: "خواب", Kind: "sleep", Start: "22:00", End: "07:00"},
+		},
+		Apps: []AppRule{
+			{Package: "com.android.dialer", Label: "تلفن", Mode: AppAlways},
+			{Package: "com.google.android.dialer", Label: "تلفن", Mode: AppAlways},
+			{Package: "com.samsung.android.dialer", Label: "تلفن", Mode: AppAlways},
+			{Package: "com.google.android.apps.messaging", Label: "پیام‌ها", Mode: AppAlways},
+			{Package: "com.samsung.android.messaging", Label: "پیام‌ها", Mode: AppAlways},
+		},
+		ApproveNewApps: true,
+		BlockVPNApps:   true,
+	}
+}

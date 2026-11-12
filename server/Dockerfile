@@ -1,0 +1,15 @@
+# Static, ~12 MB image for MikroTik RouterOS containers (x86_64 CHR).
+FROM golang:1.24-alpine AS build
+WORKDIR /src
+COPY go.mod ./
+COPY . .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/abrak-server ./cmd/abrak-server
+
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out/abrak-server /abrak-server
+ENV ABRAK_DATA=/data ABRAK_LISTEN=:8443
+VOLUME /data
+EXPOSE 8443
+ENTRYPOINT ["/abrak-server"]

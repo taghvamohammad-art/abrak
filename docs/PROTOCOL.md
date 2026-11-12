@@ -1,0 +1,115 @@
+# Abrak protocol (v1)
+
+All requests are JSON over HTTPS. Apps pin the private CA's SPKI
+(`sha256/...` from discovery.json). Authentication is `Authorization: Bearer <token>`.
+Tokens are 32 random bytes (hex); the server stores only their SHA-256.
+
+## Discovery (abrak-config repo)
+
+`discovery.json` is a signed envelope:
+
+```json
+{"payload": "<base64 payload bytes>", "sig": "<base64 Ed25519 sig over those bytes>", "key_id": "…"}
+```
+
+payload: `{"v":1,"issued_at":<unix s>,"servers":[{"url":"https://IP:8443","pin":"sha256/…"}]}`
+
+App behaviour:
+
+1. Try the cached server.
+2. On connection failure, fetch discovery from these sources in order: GitHub raw → jsDelivr mirror → (later) DNS TXT.
+3. Verify the signature with the embedded discovery public key.
+4. Reject any `issued_at` older than the cached one (prevents rollback to an old file).
+5. Never accept an unsigned or differently-signed file.
+
+## Update index (abrak-config repo → mirrored by the server)
+
+The update index is the same envelope format, signed with the *update* key (a different key from discovery). Payload:
+
+```json
+{"v":1,"issued_at":0,"apps":{"ir.abrak.kid":{
+  "version_code":7,"version_name":"0.1.7","min_sdk":26,
+  "apk":{"url":"…","sha256":"…","size":123},
+  "patches":[{"from_version_code":6,"from_sha256":"<installed apk sha>","url":"…","sha256":"…","size":45}]}}}
+```
+
+Sources, in order: `https://<server>/updates/index.json`, then the GitHub raw URL.
+Files: `https://<server>/updates/files/<sha256>` first, then the original `url`.
+
+Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to the new APK. The app:
+
+1. Uses a patch only if the installed APK's SHA-256 equals `from_sha256`.
+2. Applies the patch.
+3. Checks that the result's SHA-256 equals `apk.sha256`, and otherwise downloads the full APK.
+4. Installs through `PackageInstaller`. In Device Owner mode this is silent; in light mode the user confirms.
+
+## Parent API (کودک‌بان)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | /api/v1/parent/register | `{setup_code,name,family_name?}` | → `{token,parent_id,family_id}`; setup code from server log, single use |
+| GET | /api/v1/family | | dashboard: children summaries, pending requests, unacked alert count |
+| POST | /api/v1/children | `{name,birth_year?,daily_limit_min?}` | new child with default rules |
+| GET | /api/v1/children/{id} | | summary + rules |
+| PATCH | /api/v1/children/{id} | `{name?,birth_year?}` | |
+| PUT | /api/v1/children/{id}/rules | Rules | full replace, validated |
+| POST | /api/v1/children/{id}/adjust | `{minutes}` | ±minutes for **today** only |
+| POST | /api/v1/children/{id}/lock | `{on}` | instant lock |
+| POST | /api/v1/children/{id}/internet | `{blocked}` | |
+| POST | /api/v1/children/{id}/pairing | | → `{code,expires}` (6 digits, 10 min) |
+| GET | /api/v1/children/{id}/usage | | last 90 days |
+| DELETE | /api/v1/devices/{id} | | unpair |
+| GET | /api/v1/requests[?status=all] | | |
+| POST | /api/v1/requests/{id}/approve | `{minutes?}` | can grant less than asked |
+| POST | /api/v1/requests/{id}/deny | | |
+| GET | /api/v1/alerts | | newest 100 |
+| POST | /api/v1/alerts/{id}/ack | | |
+| GET | /api/v1/parent/events | | SSE: `status`, `request`, `alert` hints |
+
+Every change to a child increments `policy_version` and pushes `{"type":"policy","version":N}` to that child's devices. The summary's `policy_applied` becomes true once the phone reports that version in a heartbeat. This is how the parent app shows "applied on the phone".
+
+## Device API (ابرک)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | /api/v1/device/pair | `{code,model,android_sdk,mode:"full"\|"light"}` | → `{token,device_id,policy}` |
+| GET | /api/v1/device/policy | | full Policy (see below) |
+| POST | /api/v1/device/heartbeat | see below | → `{server_time,policy_version}` |
+| POST | /api/v1/device/requests | `{minutes:5..240,reason}` | one pending request at a time |
+| POST | /api/v1/device/alerts | `{type,detail}` | tamper and other events |
+| GET | /api/v1/device/events | | SSE; first event carries the current version |
+
+A `401` on any device call means the device was unpaired.
+
+Policy:
+
+```json
+{"version":3,"child_name":"آرین","timezone":"Asia/Tehran","date":"2026-11-12",
+ "today_extra_min":30,"server_time":1794470000000,
+ "rules":{"daily_limit_min":180,"schedules":[{"name":"خواب","kind":"sleep","days":[],"start":"22:00","end":"07:00"}],
+          "apps":[{"package":"com.google.android.youtube","mode":"limit","limit_min":60}],
+          "locked":false,"internet_blocked":false,"approve_new_apps":true,"block_vpn_apps":true}}
+```
+
+- Effective limit today is `daily_limit_min + today_extra_min`, applied only when the device's local date equals `date`.
+- App modes:
+  - `always`: never counted and never blocked.
+  - `block`: never opens.
+  - `limit`: has its own cap and also counts toward the daily total.
+  - `allow`: counts toward the daily total.
+  - Apps not listed are treated as `allow`. If `approve_new_apps` is true, apps installed after pairing are blocked until the parent decides.
+- A schedule with `end` < `start` crosses midnight. `days` uses 0 = Sunday … 6 = Saturday; empty means every day.
+
+Heartbeat (every minute while the screen is on, every 15 minutes otherwise):
+
+```json
+{"policy_version":3,"date":"2026-11-12","used_min":75,"apps":{"pkg":min},
+ "foreground":"pkg","battery":64,"permissions_ok":true,"device_time":<unix ms>,
+ "app_version":7,"mode":"full"}
+```
+
+The server never lowers a day's recorded `used_min`, so wiping app data doesn't give back minutes. It raises alerts for:
+
+- clock skew greater than 10 minutes
+- `permissions_ok` changing from true to false
+- returning online after an offline alert

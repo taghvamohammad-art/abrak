@@ -1,0 +1,362 @@
+// Package api is the HTTP API used by the parent app ("کودک‌بان") and the
+// child app ("ابرک"). See docs/PROTOCOL.md for the wire format.
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"math/big"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/taghvamohammad-art/abrak/server/internal/model"
+	"github.com/taghvamohammad-art/abrak/server/internal/store"
+	"github.com/taghvamohammad-art/abrak/server/internal/updates"
+)
+
+type Config struct {
+	DefaultTimezone string
+	OfflineAfter    time.Duration // alert when a device is silent this long
+	Now             func() time.Time
+}
+
+type Server struct {
+	cfg     Config
+	st      *store.Store
+	hub     *Hub
+	mirror  *updates.Mirror
+	limiter *limiter
+	mux     *http.ServeMux
+}
+
+func New(cfg Config, st *store.Store, mirror *updates.Mirror) *Server {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.DefaultTimezone == "" {
+		cfg.DefaultTimezone = "Asia/Tehran"
+	}
+	if cfg.OfflineAfter == 0 {
+		cfg.OfflineAfter = 30 * time.Minute
+	}
+	s := &Server{cfg: cfg, st: st, hub: NewHub(), mirror: mirror, limiter: newLimiter(10, 10*time.Minute), mux: http.NewServeMux()}
+	s.routes()
+	return s
+}
+
+func (s *Server) Handler() http.Handler { return s.mux }
+
+func (s *Server) routes() {
+	m := s.mux
+	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	m.HandleFunc("GET /api/v1/time", s.handleTime)
+
+	// Parent app.
+	m.HandleFunc("POST /api/v1/parent/register", s.handleParentRegister)
+	m.HandleFunc("GET /api/v1/family", s.parent(s.handleFamily))
+	m.HandleFunc("POST /api/v1/children", s.parent(s.handleCreateChild))
+	m.HandleFunc("GET /api/v1/children/{id}", s.parent(s.handleGetChild))
+	m.HandleFunc("PATCH /api/v1/children/{id}", s.parent(s.handleUpdateChild))
+	m.HandleFunc("PUT /api/v1/children/{id}/rules", s.parent(s.handlePutRules))
+	m.HandleFunc("POST /api/v1/children/{id}/adjust", s.parent(s.handleAdjust))
+	m.HandleFunc("POST /api/v1/children/{id}/lock", s.parent(s.handleToggle("locked")))
+	m.HandleFunc("POST /api/v1/children/{id}/internet", s.parent(s.handleToggle("internet")))
+	m.HandleFunc("POST /api/v1/children/{id}/pairing", s.parent(s.handleCreatePairing))
+	m.HandleFunc("GET /api/v1/children/{id}/usage", s.parent(s.handleUsage))
+	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
+	m.HandleFunc("GET /api/v1/requests", s.parent(s.handleListRequests))
+	m.HandleFunc("POST /api/v1/requests/{id}/approve", s.parent(s.handleDecide(true)))
+	m.HandleFunc("POST /api/v1/requests/{id}/deny", s.parent(s.handleDecide(false)))
+	m.HandleFunc("GET /api/v1/alerts", s.parent(s.handleListAlerts))
+	m.HandleFunc("POST /api/v1/alerts/{id}/ack", s.parent(s.handleAckAlert))
+	m.HandleFunc("GET /api/v1/parent/events", s.parent(s.handleParentEvents))
+
+	// Child app.
+	m.HandleFunc("POST /api/v1/device/pair", s.handlePair)
+	m.HandleFunc("GET /api/v1/device/policy", s.device(s.handlePolicy))
+	m.HandleFunc("POST /api/v1/device/heartbeat", s.device(s.handleHeartbeat))
+	m.HandleFunc("POST /api/v1/device/requests", s.device(s.handleDeviceRequest))
+	m.HandleFunc("POST /api/v1/device/alerts", s.device(s.handleDeviceAlert))
+	m.HandleFunc("GET /api/v1/device/events", s.device(s.handleDeviceEvents))
+
+	// Updates (public; the index is signed and files are content-addressed).
+	if s.mirror != nil {
+		m.HandleFunc("GET /updates/index.json", s.mirror.ServeIndex)
+		m.HandleFunc("GET /updates/files/{sha}", s.mirror.ServeFile)
+	}
+}
+
+// EnsureSetupCode creates a one-time setup code while no parent exists and
+// returns it (empty once a parent registered).
+func (s *Server) EnsureSetupCode() (string, error) {
+	var code string
+	err := s.st.Update(func(st *model.State) error {
+		if len(st.Parents) > 0 {
+			st.SetupCode = ""
+			return nil
+		}
+		if st.SetupCode == "" {
+			st.SetupCode = randomDigits(8)
+		}
+		code = st.SetupCode
+		return nil
+	})
+	return code, err
+}
+
+// RunMonitor raises "offline" alerts for silent devices and prunes expired
+// pairing codes.
+func (s *Server) RunMonitor(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.monitorOnce()
+		}
+	}
+}
+
+func (s *Server) monitorOnce() {
+	now := s.cfg.Now()
+	var notify []string
+	err := s.st.Update(func(st *model.State) error {
+		for code, p := range st.Pairings {
+			if now.After(p.Expires) {
+				delete(st.Pairings, code)
+			}
+		}
+		for _, d := range st.Devices {
+			if !d.OfflineAlerted && !d.LastSeen.IsZero() && now.Sub(d.LastSeen) > s.cfg.OfflineAfter {
+				d.OfflineAlerted = true
+				addAlert(st, now, d.ChildID, d.ID, "offline",
+					fmt.Sprintf("از %s خبری از گوشی نیست", d.LastSeen.Format(time.RFC3339)))
+				if c := st.Children[d.ChildID]; c != nil {
+					notify = append(notify, c.FamilyID)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("monitor: %v", err)
+	}
+	for _, f := range notify {
+		s.hub.PublishFamily(f, Event{Type: "alert"})
+	}
+}
+
+// ---- auth ----
+
+type ctxKey int
+
+const (
+	keyParent ctxKey = iota
+	keyDevice
+)
+
+func hashToken(tok string) string {
+	h := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(h[:])
+}
+
+func newToken() string {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+func newID(prefix string) string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return prefix + "_" + hex.EncodeToString(b)
+}
+
+func randomDigits(n int) string {
+	var sb strings.Builder
+	for i := 0; i < n; i++ {
+		d, err := rand.Int(rand.Reader, big.NewInt(10))
+		if err != nil {
+			panic(err)
+		}
+		sb.WriteByte(byte('0' + d.Int64()))
+	}
+	return sb.String()
+}
+
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if t, ok := strings.CutPrefix(h, "Bearer "); ok {
+		return strings.TrimSpace(t)
+	}
+	// EventSource-style clients may not set headers.
+	return r.URL.Query().Get("access_token")
+}
+
+func (s *Server) parent(h func(w http.ResponseWriter, r *http.Request, p model.Parent)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tok := bearer(r)
+		if tok == "" {
+			writeErr(w, http.StatusUnauthorized, "missing token")
+			return
+		}
+		th := hashToken(tok)
+		var found *model.Parent
+		s.st.View(func(st *model.State) error {
+			for _, p := range st.Parents {
+				if subtle.ConstantTimeCompare([]byte(p.TokenHash), []byte(th)) == 1 {
+					cp := *p
+					found = &cp
+				}
+			}
+			return nil
+		})
+		if found == nil {
+			writeErr(w, http.StatusUnauthorized, "invalid token")
+			return
+		}
+		h(w, r, *found)
+	}
+}
+
+func (s *Server) device(h func(w http.ResponseWriter, r *http.Request, d model.Device)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tok := bearer(r)
+		if tok == "" {
+			writeErr(w, http.StatusUnauthorized, "missing token")
+			return
+		}
+		th := hashToken(tok)
+		var found *model.Device
+		s.st.View(func(st *model.State) error {
+			for _, d := range st.Devices {
+				if subtle.ConstantTimeCompare([]byte(d.TokenHash), []byte(th)) == 1 {
+					cp := *d
+					found = &cp
+				}
+			}
+			return nil
+		})
+		if found == nil {
+			// 401 tells the child app it was unpaired (e.g. parent removed it).
+			writeErr(w, http.StatusUnauthorized, "invalid token")
+			return
+		}
+		h(w, r, *found)
+	}
+}
+
+// ---- helpers ----
+
+type apiError struct {
+	Error string `json:"error"`
+}
+
+var errNotFound = errors.New("not found")
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, apiError{Error: msg})
+}
+
+func writeStoreErr(w http.ResponseWriter, err error) {
+	var ve validationError
+	switch {
+	case errors.Is(err, errNotFound):
+		writeErr(w, http.StatusNotFound, "not found")
+	case errors.As(err, &ve):
+		writeErr(w, http.StatusBadRequest, ve.msg)
+	default:
+		log.Printf("internal error: %v", err)
+		writeErr(w, http.StatusInternalServerError, "internal error")
+	}
+}
+
+type validationError struct{ msg string }
+
+func (e validationError) Error() string { return e.msg }
+
+func invalid(format string, a ...any) error { return validationError{fmt.Sprintf(format, a...)} }
+
+func readJSON(r *http.Request, v any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
+	if err := dec.Decode(v); err != nil {
+		return invalid("invalid JSON: %v", err)
+	}
+	return nil
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func addAlert(st *model.State, now time.Time, childID, deviceID, typ, detail string) *model.Alert {
+	a := &model.Alert{ID: newID("al"), ChildID: childID, DeviceID: deviceID, Type: typ, Detail: detail, Created: now}
+	st.Alerts[a.ID] = a
+	// Keep the newest 500 alerts.
+	if len(st.Alerts) > 500 {
+		var oldest *model.Alert
+		for _, x := range st.Alerts {
+			if oldest == nil || x.Created.Before(oldest.Created) {
+				oldest = x
+			}
+		}
+		delete(st.Alerts, oldest.ID)
+	}
+	return a
+}
+
+// ---- brute-force limiter for setup and pairing codes ----
+
+type limiter struct {
+	mu     sync.Mutex
+	max    int
+	window time.Duration
+	hits   map[string][]time.Time
+}
+
+func newLimiter(max int, window time.Duration) *limiter {
+	return &limiter{max: max, window: window, hits: map[string][]time.Time{}}
+}
+
+func (l *limiter) allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var keep []time.Time
+	for _, t := range l.hits[key] {
+		if now.Sub(t) < l.window {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= l.max {
+		l.hits[key] = keep
+		return false
+	}
+	l.hits[key] = append(keep, now)
+	return true
+}

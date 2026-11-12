@@ -1,0 +1,313 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/taghvamohammad-art/abrak/server/internal/model"
+)
+
+// POST /api/v1/device/pair {code, model, android_sdk, mode}
+func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
+	if !s.limiter.allow("pair:"+clientIP(r), s.cfg.Now()) {
+		writeErr(w, http.StatusTooManyRequests, "too many attempts, try later")
+		return
+	}
+	var in struct {
+		Code    string `json:"code"`
+		Model   string `json:"model"`
+		Android int    `json:"android_sdk"`
+		Mode    string `json:"mode"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if in.Mode != "full" && in.Mode != "light" {
+		writeErr(w, http.StatusBadRequest, "mode must be full or light")
+		return
+	}
+	tok := newToken()
+	var d model.Device
+	var policy Policy
+	var familyID string
+	err := s.st.Update(func(st *model.State) error {
+		now := s.cfg.Now()
+		pr := st.Pairings[strings.TrimSpace(in.Code)]
+		if pr == nil || now.After(pr.Expires) {
+			return invalid("invalid or expired pairing code")
+		}
+		c := st.Children[pr.ChildID]
+		if c == nil {
+			return invalid("invalid or expired pairing code")
+		}
+		delete(st.Pairings, pr.Code)
+		d = model.Device{
+			ID: newID("dev"), ChildID: c.ID, TokenHash: hashToken(tok),
+			Model: truncate(in.Model, 80), Android: in.Android, Mode: in.Mode,
+			Created: now, LastSeen: now,
+		}
+		d.Status.PermissionsOK = true
+		st.Devices[d.ID] = &d
+		policy = s.buildPolicy(st, c)
+		familyID = c.FamilyID
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	s.hub.PublishFamily(familyID, Event{Type: "status", ChildID: d.ChildID})
+	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "device_id": d.ID, "policy": policy})
+}
+
+func (s *Server) handlePolicy(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var p Policy
+	err := s.st.View(func(st *model.State) error {
+		c := st.Children[d.ChildID]
+		if c == nil {
+			return errNotFound
+		}
+		p = s.buildPolicy(st, c)
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+type heartbeat struct {
+	PolicyVersion int64          `json:"policy_version"`
+	Date          string         `json:"date"`
+	UsedMin       int            `json:"used_min"`
+	Apps          map[string]int `json:"apps"`
+	Foreground    string         `json:"foreground"`
+	Battery       int            `json:"battery"`
+	PermissionsOK bool           `json:"permissions_ok"`
+	DeviceTime    int64          `json:"device_time"` // unix ms
+	AppVersion    int            `json:"app_version"`
+	Mode          string         `json:"mode"`
+}
+
+// POST /api/v1/device/heartbeat — sent every minute while the screen is on
+// and every 15 minutes otherwise.
+func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var hb heartbeat
+	if err := readJSON(r, &hb); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if _, err := time.Parse("2006-01-02", hb.Date); err != nil {
+		writeErr(w, http.StatusBadRequest, "date must be YYYY-MM-DD")
+		return
+	}
+	if len(hb.Apps) > 500 {
+		writeErr(w, http.StatusBadRequest, "too many apps")
+		return
+	}
+	var ver int64
+	var familyID string
+	var alerted bool
+	now := s.cfg.Now()
+	err := s.st.Update(func(st *model.State) error {
+		dev := st.Devices[d.ID]
+		c := st.Children[d.ChildID]
+		if dev == nil || c == nil {
+			return errNotFound
+		}
+		familyID = c.FamilyID
+		today := s.today(st, c.FamilyID)
+		yesterday := s.cfg.Now().In(s.loc(st, c.FamilyID)).AddDate(0, 0, -1).Format("2006-01-02")
+
+		skew := 0
+		if hb.DeviceTime > 0 {
+			skew = int((hb.DeviceTime - now.UnixMilli()) / 1000)
+		}
+		const maxSkew = 10 * 60
+		wasSkewed := abs(dev.Status.ClockSkewSec) > maxSkew
+		if abs(skew) > maxSkew && !wasSkewed {
+			addAlert(st, now, c.ID, d.ID, "clock_changed",
+				fmt.Sprintf("ساعت گوشی %d دقیقه با ساعت واقعی فرق دارد", skew/60))
+			alerted = true
+		}
+		if dev.Status.PermissionsOK && !hb.PermissionsOK {
+			addAlert(st, now, c.ID, d.ID, "permissions_revoked", "یکی از دسترسی‌های لازم ابرک غیرفعال شده")
+			alerted = true
+		}
+		if dev.OfflineAlerted {
+			addAlert(st, now, c.ID, d.ID, "back_online", "گوشی دوباره وصل شد")
+			alerted = true
+		}
+
+		// Usage is only trusted for today or yesterday (late upload after midnight).
+		if hb.Date == today || hb.Date == yesterday {
+			if c.History == nil {
+				c.History = map[string]model.DayUsage{}
+			}
+			apps := map[string]int{}
+			for k, v := range hb.Apps {
+				if pkgRe.MatchString(k) && v >= 0 && v <= 1440 {
+					apps[k] = v
+				}
+			}
+			// Never let a heartbeat lower the recorded usage for a day: a
+			// reinstall or data wipe must not hand out fresh minutes.
+			if old, ok := c.History[hb.Date]; ok && old.UsedMin > hb.UsedMin {
+				hb.UsedMin = old.UsedMin
+			}
+			c.History[hb.Date] = model.DayUsage{UsedMin: clamp(hb.UsedMin, 0, 1440), Apps: apps}
+		}
+
+		dev.LastSeen = now
+		dev.OfflineAlerted = false
+		dev.AppliedVer = hb.PolicyVersion
+		if hb.Mode == "full" || hb.Mode == "light" {
+			dev.Mode = hb.Mode
+		}
+		dev.Status = model.DeviceStatus{
+			Date: hb.Date, UsedMin: hb.UsedMin, Apps: hb.Apps,
+			Foreground: truncate(hb.Foreground, 120), Battery: clamp(hb.Battery, -1, 100),
+			PermissionsOK: hb.PermissionsOK, ClockSkewSec: skew, AppVersion: hb.AppVersion,
+		}
+		ver = c.PolicyVer
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	ev := "status"
+	if alerted {
+		ev = "alert"
+	}
+	s.hub.PublishFamily(familyID, Event{Type: ev, ChildID: d.ChildID})
+	// The phone also learns server time here; if policy_version is newer than
+	// what it has, it fetches /device/policy.
+	writeJSON(w, http.StatusOK, map[string]any{"server_time": now.UnixMilli(), "policy_version": ver})
+}
+
+// POST /api/v1/device/requests {minutes, reason} — "وقت بیشتر".
+func (s *Server) handleDeviceRequest(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var in struct {
+		Minutes int    `json:"minutes"`
+		Reason  string `json:"reason"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if in.Minutes < 5 || in.Minutes > 240 {
+		writeErr(w, http.StatusBadRequest, "minutes must be 5..240")
+		return
+	}
+	var q model.TimeRequest
+	var familyID string
+	err := s.st.Update(func(st *model.State) error {
+		c := st.Children[d.ChildID]
+		if c == nil {
+			return errNotFound
+		}
+		familyID = c.FamilyID
+		for _, x := range st.Requests {
+			if x.ChildID == c.ID && x.Status == model.ReqPending {
+				return invalid("a request is already pending")
+			}
+		}
+		q = model.TimeRequest{
+			ID: newID("req"), ChildID: c.ID, DeviceID: d.ID, Minutes: in.Minutes,
+			Reason: truncate(strings.TrimSpace(in.Reason), 200), Status: model.ReqPending, Created: s.cfg.Now(),
+		}
+		st.Requests[q.ID] = &q
+		pruneRequests(st)
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	s.hub.PublishFamily(familyID, Event{Type: "request", ChildID: d.ChildID})
+	writeJSON(w, http.StatusCreated, q)
+}
+
+var deviceAlertTypes = map[string]bool{
+	"permission_revoked": true, "admin_disable_attempt": true, "uninstall_attempt": true,
+	"clock_changed": true, "vpn_app_detected": true, "safe_mode": true,
+	"app_installed": true, "second_space_detected": true, "tamper": true,
+}
+
+// POST /api/v1/device/alerts {type, detail}
+func (s *Server) handleDeviceAlert(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var in struct {
+		Type   string `json:"type"`
+		Detail string `json:"detail"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if !deviceAlertTypes[in.Type] {
+		writeErr(w, http.StatusBadRequest, "unknown alert type")
+		return
+	}
+	var familyID string
+	err := s.st.Update(func(st *model.State) error {
+		c := st.Children[d.ChildID]
+		if c == nil {
+			return errNotFound
+		}
+		familyID = c.FamilyID
+		addAlert(st, s.cfg.Now(), c.ID, d.ID, in.Type, truncate(in.Detail, 300))
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	s.hub.PublishFamily(familyID, Event{Type: "alert", ChildID: d.ChildID})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleDeviceEvents(w http.ResponseWriter, r *http.Request, d model.Device) {
+	var ver int64
+	s.st.View(func(st *model.State) error {
+		if c := st.Children[d.ChildID]; c != nil {
+			ver = c.PolicyVer
+		}
+		return nil
+	})
+	ch := s.hub.sub(s.hub.devices, d.ID)
+	defer s.hub.unsub(s.hub.devices, d.ID, ch)
+	// The hello event carries the current version so a reconnecting phone
+	// immediately knows whether it missed a change.
+	stream(w, r, ch, Event{Type: "policy", Version: ver})
+}
+
+func pruneRequests(st *model.State) {
+	cut := time.Now().AddDate(0, 0, -30)
+	for id, q := range st.Requests {
+		if q.Status != model.ReqPending && q.Created.Before(cut) {
+			delete(st.Requests, id)
+		}
+	}
+}
+
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+func clamp(v, lo, hi int) int { return max(lo, min(hi, v)) }
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

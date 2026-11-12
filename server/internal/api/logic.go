@@ -1,0 +1,184 @@
+package api
+
+import (
+	"regexp"
+	"sort"
+	"time"
+
+	"github.com/taghvamohammad-art/abrak/server/internal/model"
+)
+
+func (s *Server) loc(st *model.State, familyID string) *time.Location {
+	tz := s.cfg.DefaultTimezone
+	if f := st.Families[familyID]; f != nil && f.Timezone != "" {
+		tz = f.Timezone
+	}
+	l, err := time.LoadLocation(tz)
+	if err != nil {
+		return time.UTC
+	}
+	return l
+}
+
+func (s *Server) today(st *model.State, familyID string) string {
+	return s.cfg.Now().In(s.loc(st, familyID)).Format("2006-01-02")
+}
+
+// Policy is what the child app enforces. It is complete: the device needs
+// nothing else to enforce rules offline.
+type Policy struct {
+	Version       int64       `json:"version"`
+	ChildName     string      `json:"child_name"`
+	Timezone      string      `json:"timezone"`
+	Date          string      `json:"date"`            // the date TodayExtraMin applies to
+	TodayExtraMin int         `json:"today_extra_min"` // added to daily limit on Date only
+	Rules         model.Rules `json:"rules"`
+	ServerTime    int64       `json:"server_time"` // unix ms, for clock-tamper detection
+}
+
+func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
+	f := st.Families[c.FamilyID]
+	tz := s.cfg.DefaultTimezone
+	if f != nil && f.Timezone != "" {
+		tz = f.Timezone
+	}
+	day := s.today(st, c.FamilyID)
+	return Policy{
+		Version:       c.PolicyVer,
+		ChildName:     c.Name,
+		Timezone:      tz,
+		Date:          day,
+		TodayExtraMin: c.Adjust[day],
+		Rules:         c.Rules,
+		ServerTime:    s.cfg.Now().UnixMilli(),
+	}
+}
+
+// ChildSummary is what the parent dashboard shows per child.
+type ChildSummary struct {
+	ID            string          `json:"id"`
+	Name          string          `json:"name"`
+	BirthYear     int             `json:"birth_year,omitempty"`
+	LimitMin      int             `json:"limit_min"` // daily limit + today's adjustment
+	UsedMin       int             `json:"used_min"`
+	RemainingMin  int             `json:"remaining_min"`
+	Locked        bool            `json:"locked"`
+	InternetOff   bool            `json:"internet_blocked"`
+	PolicyVersion int64           `json:"policy_version"`
+	Devices       []DeviceSummary `json:"devices"`
+}
+
+type DeviceSummary struct {
+	ID          string    `json:"id"`
+	Model       string    `json:"model"`
+	Mode        string    `json:"mode"`
+	Online      bool      `json:"online"`
+	LastSeen    time.Time `json:"last_seen"`
+	Applied     bool      `json:"policy_applied"`
+	Foreground  string    `json:"foreground,omitempty"`
+	Battery     int       `json:"battery"`
+	Permissions bool      `json:"permissions_ok"`
+	AppVersion  int       `json:"app_version"`
+}
+
+func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
+	day := s.today(st, c.FamilyID)
+	limit := c.Rules.DailyLimitMin + c.Adjust[day]
+	if limit < 0 {
+		limit = 0
+	}
+	used := 0
+	if u, ok := c.History[day]; ok {
+		used = u.UsedMin
+	}
+	sum := ChildSummary{
+		ID: c.ID, Name: c.Name, BirthYear: c.BirthYear,
+		LimitMin: limit, UsedMin: used, RemainingMin: max(0, limit-used),
+		Locked: c.Rules.Locked, InternetOff: c.Rules.InternetBlocked,
+		PolicyVersion: c.PolicyVer, Devices: []DeviceSummary{},
+	}
+	for _, d := range st.Devices {
+		if d.ChildID != c.ID {
+			continue
+		}
+		sum.Devices = append(sum.Devices, DeviceSummary{
+			ID: d.ID, Model: d.Model, Mode: d.Mode,
+			Online:      s.hub.DeviceOnline(d.ID) || s.cfg.Now().Sub(d.LastSeen) < 3*time.Minute,
+			LastSeen:    d.LastSeen,
+			Applied:     d.AppliedVer >= c.PolicyVer,
+			Foreground:  d.Status.Foreground,
+			Battery:     d.Status.Battery,
+			Permissions: d.Status.PermissionsOK,
+			AppVersion:  d.Status.AppVersion,
+		})
+	}
+	sort.Slice(sum.Devices, func(i, j int) bool { return sum.Devices[i].ID < sum.Devices[j].ID })
+	return sum
+}
+
+var hhmm = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+var pkgRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$`)
+
+func validateRules(r *model.Rules) error {
+	if r.DailyLimitMin < 0 || r.DailyLimitMin > 24*60 {
+		return invalid("daily_limit_min must be 0..1440")
+	}
+	if len(r.Schedules) > 20 {
+		return invalid("too many schedules")
+	}
+	for i, sc := range r.Schedules {
+		if !hhmm.MatchString(sc.Start) || !hhmm.MatchString(sc.End) {
+			return invalid("schedule %d: start/end must be HH:MM", i)
+		}
+		if sc.Kind == "" {
+			r.Schedules[i].Kind = "custom"
+		}
+		for _, d := range sc.Days {
+			if d < 0 || d > 6 {
+				return invalid("schedule %d: days must be 0..6", i)
+			}
+		}
+	}
+	if len(r.Apps) > 1000 {
+		return invalid("too many app rules")
+	}
+	seen := map[string]bool{}
+	for i, a := range r.Apps {
+		if !pkgRe.MatchString(a.Package) {
+			return invalid("app %d: invalid package name %q", i, a.Package)
+		}
+		if seen[a.Package] {
+			return invalid("app %q listed twice", a.Package)
+		}
+		seen[a.Package] = true
+		switch a.Mode {
+		case model.AppAllow, model.AppBlock, model.AppAlways:
+		case model.AppLimit:
+			if a.LimitMin < 0 || a.LimitMin > 24*60 {
+				return invalid("app %q: limit_min must be 0..1440", a.Package)
+			}
+		default:
+			return invalid("app %q: mode must be allow|limit|block|always", a.Package)
+		}
+	}
+	return nil
+}
+
+// pruneHistory keeps the last 90 days of usage and adjustments.
+func pruneHistory(c *model.Child, today string) {
+	t, err := time.Parse("2006-01-02", today)
+	if err != nil {
+		return
+	}
+	cut := t.AddDate(0, 0, -90).Format("2006-01-02")
+	for d := range c.History {
+		if d < cut {
+			delete(c.History, d)
+		}
+	}
+	for d := range c.Adjust {
+		if d < cut {
+			delete(c.Adjust, d)
+		}
+	}
+}
