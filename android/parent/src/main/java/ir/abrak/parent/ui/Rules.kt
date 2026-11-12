@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ir.abrak.core.Contact
 import ir.abrak.core.Fa
 import ir.abrak.core.Rules
 import ir.abrak.core.Schedule
@@ -87,6 +88,7 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
     // A change made elsewhere (new policy version) replaces the draft.
     var draft by remember(d.policyVersion) { mutableStateOf(d.rules) }
     var editing by remember { mutableStateOf<Int?>(null) } // index in draft.schedules, -1 = new
+    var editingContact by remember { mutableStateOf<Int?>(null) } // index in draft.contacts, -1 = new
     val dirty = draft != d.rules
 
     Column(Modifier.fillMaxSize()) {
@@ -141,6 +143,28 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
 
             CardBox(Modifier.fillMaxWidth()) {
                 Column {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("شماره‌های مجاز برای تماس", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        if (draft.contacts.size < 5) {
+                            Text(
+                                "افزودن", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { editingContact = -1 }.padding(8.dp),
+                            )
+                        }
+                    }
+                    Text(
+                        "در «قفل کامل» ${d.name} فقط به این شماره‌ها زنگ می‌زند.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    draft.contacts.forEachIndexed { i, c ->
+                        if (i > 0) HorizontalDivider(color = Palette.Ground)
+                        LinkRow(c.name.ifBlank { "بی‌نام" }, Fa.digits(c.phone)) { editingContact = i }
+                    }
+                }
+            }
+
+            CardBox(Modifier.fillMaxWidth()) {
+                Column {
                     SwitchRow("اپ جدید نیاز به تأیید داره", "هر نصب جدید تا وقتی شما تصمیم نگرفتید بسته می‌مونه.", draft.approveNewApps) { draft = draft.copy(approveNewApps = it) }
                     HorizontalDivider(color = Palette.Ground)
                     SwitchRow("اپ‌های VPN مسدود", "برای جلوگیری از دور زدن قوانین اینترنت.", draft.blockVpnApps) { draft = draft.copy(blockVpnApps = it) }
@@ -166,6 +190,24 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
                 TextButton({ draft = d.rules }, enabled = !actions.busy) { Text("انصراف", color = Palette.Sub) }
             }
         }
+    }
+
+    editingContact?.let { index ->
+        ContactDialog(
+            initial = draft.contacts.getOrNull(index),
+            onDismiss = { editingContact = null },
+            onDelete = {
+                draft = draft.copy(contacts = draft.contacts.filterIndexed { i, _ -> i != index })
+                editingContact = null
+            },
+            onSave = { c ->
+                draft = draft.copy(
+                    contacts = if (index in draft.contacts.indices) draft.contacts.mapIndexed { i, old -> if (i == index) c else old }
+                    else draft.contacts + c,
+                )
+                editingContact = null
+            },
+        )
     }
 
     editing?.let { index ->
@@ -292,6 +334,39 @@ private fun ScheduleDialog(initial: Schedule?, onDismiss: () -> Unit, onDelete: 
                 if (start != null && end != null && start != end) {
                     onSave(Schedule(name = name.trim(), kind = kind, days = if (days.size == 7) emptyList() else days.sorted(), start = start, end = end))
                 }
+            }) { Text("تأیید") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
+    )
+}
+
+@Composable
+private fun ContactDialog(initial: Contact?, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (Contact) -> Unit) {
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var phone by remember { mutableStateOf(initial?.phone ?: "") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "شماره‌ی تازه" else "ویرایش شماره") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(name, { name = it.take(30) }, label = { Text("نام، مثل مامان") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                // Phone numbers read left to right even in a Persian layout.
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        phone, { phone = it.take(20) }, label = { Text("شماره") }, singleLine = true, isError = error != null,
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                if (initial != null) TextButton(onDelete) { Text("حذف این شماره", color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                val p = Format.phone(phone)
+                if (p == null) error = "شماره را درست وارد کنید، مثل ۰۹۱۲۱۲۳۴۵۶۷" else onSave(Contact(name = name.trim(), phone = p))
             }) { Text("تأیید") }
         },
         dismissButton = { TextButton(onDismiss) { Text("انصراف") } },

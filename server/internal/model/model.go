@@ -13,6 +13,17 @@ type Rules struct {
 	InternetBlocked bool       `json:"internet_blocked"`
 	ApproveNewApps  bool       `json:"approve_new_apps"`
 	BlockVPNApps    bool       `json:"block_vpn_apps"`
+	// FullLock pins the phone to ابرک alone (lock task mode): only chatting
+	// with the parents and calling Contacts remain. Stronger than Locked,
+	// which still allows the phone app and "always" apps.
+	FullLock bool      `json:"full_lock"`
+	Contacts []Contact `json:"contacts"`
+}
+
+// Contact is a number the child may call even under FullLock.
+type Contact struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
 }
 
 // Schedule is a recurring window (e.g. sleep 22:00-07:00). End before Start
@@ -131,6 +142,17 @@ type TimeRequest struct {
 	Decided  time.Time `json:"decided,omitempty"`
 }
 
+// Message is one line of the chat between a child and the family's parents.
+type Message struct {
+	ID      string    `json:"id"`
+	ChildID string    `json:"child_id"`
+	From    string    `json:"from"`   // child | parent
+	Author  string    `json:"author"` // display name
+	Text    string    `json:"text"`
+	Created time.Time `json:"created"`
+	Read    bool      `json:"read"` // seen by the other side
+}
+
 type Alert struct {
 	ID       string    `json:"id"`
 	ChildID  string    `json:"child_id"`
@@ -154,6 +176,7 @@ type State struct {
 	Pairings      map[string]*Pairing     `json:"pairings"`
 	Requests      map[string]*TimeRequest `json:"requests"`
 	Alerts        map[string]*Alert       `json:"alerts"`
+	Messages      map[string]*Message     `json:"messages"`
 }
 
 func NewState() *State {
@@ -166,6 +189,7 @@ func NewState() *State {
 		Pairings:      map[string]*Pairing{},
 		Requests:      map[string]*TimeRequest{},
 		Alerts:        map[string]*Alert{},
+		Messages:      map[string]*Message{},
 	}
 }
 

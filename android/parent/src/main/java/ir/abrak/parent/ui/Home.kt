@@ -239,6 +239,8 @@ fun StatusChip(c: ChildSummary) {
     val online = c.devices.any { it.online }
     when {
         c.devices.isEmpty() -> Chip("بدون گوشی", Palette.OrangeText, Palette.OrangeSoft)
+        c.unreadMessages > 0 -> Chip("${Fa.num(c.unreadMessages)} پیام تازه", Color.White, Palette.Orange)
+        c.fullLock -> Chip("قفل کامل", Color.White, Palette.Ink)
         c.locked -> Chip("قفل", Palette.Violet, Palette.VioletSoft)
         c.remainingMin <= 0 -> Chip("وقت تمام", Palette.OrangeText, Palette.OrangeSoft)
         !online -> Chip("آفلاین", Palette.Sub, Palette.Ground)

@@ -3,4 +3,5 @@
     <string name="app_name">کودک‌بان</string>
     <string name="channel_requests">درخواست وقت بیشتر</string>
     <string name="channel_alerts">هشدارهای گوشی فرزند</string>
+    <string name="channel_messages">پیام‌های فرزند</string>
 </resources>

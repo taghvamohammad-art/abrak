@@ -158,7 +158,21 @@ fun Avatar(label: String, bg: Color, fg: Color, size: Int = 48) {
 
 /** Big square toggle from the remote-control mockup (قفل فوری، قطع نت، خواب). */
 @Composable
-fun Tile(icon: Int, label: String, active: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun Tile(icon: Int, label: String, active: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, badge: Int = 0, onClick: () -> Unit) {
+    Box(modifier) {
+        TileBody(icon, label, active, Modifier.fillMaxWidth(), enabled, onClick)
+        if (badge > 0) {
+            Text(
+                Fa.num(badge), color = Color.White, style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).clip(CircleShape).background(Palette.Orange)
+                    .padding(horizontal = 7.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TileBody(icon: Int, label: String, active: Boolean, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(24.dp)).background(if (active) Palette.Ink else MaterialTheme.colorScheme.surface)
             .clickable(enabled = enabled, onClick = onClick).padding(vertical = 18.dp, horizontal = 6.dp),

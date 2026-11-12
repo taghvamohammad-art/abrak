@@ -85,6 +85,15 @@ class FormatTest {
     }
 
     @Test
+    fun phoneNumbers() {
+        assertEquals("09121234567", Format.phone("۰۹۱۲ ۱۲۳-۴۵۶۷"))
+        assertEquals("+989121234567", Format.phone("+98 912 123 4567"))
+        assertNull(Format.phone("12"))
+        assertNull(Format.phone(""))
+        assertEquals("۱۳:۴۵", Format.clock("2026-11-12T10:15:00Z", java.time.ZoneId.of("Asia/Tehran")))
+    }
+
+    @Test
     fun dayPlan() {
         val sleep = Schedule(kind = "sleep", start = "22:00", end = "07:00")
         val school = Schedule(kind = "school", start = "07:30", end = "13:00", days = listOf(6, 0, 1, 2, 3))

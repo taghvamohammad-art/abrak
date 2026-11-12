@@ -25,6 +25,10 @@ class ParentStore(context: Context) {
         get() = p.getStringSet("seen_alerts", emptySet()) ?: emptySet()
         set(v) = p.edit().putStringSet("seen_alerts", v).apply()
 
+    var seenMessages: Set<String>
+        get() = p.getStringSet("seen_messages", emptySet()) ?: emptySet()
+        set(v) = p.edit().putStringSet("seen_messages", v).apply()
+
     var lastUpdateCheck: Long
         get() = p.getLong("last_update_check", 0)
         set(v) = p.edit().putLong("last_update_check", v).apply()

@@ -12,7 +12,7 @@ import (
 // changed, refetch"); clients always fetch the authoritative state over the
 // normal API, so a lost event never loses data.
 type Event struct {
-	Type    string `json:"type"` // policy | request | alert | status
+	Type    string `json:"type"` // policy | request | alert | status | message
 	Version int64  `json:"version,omitempty"`
 	ChildID string `json:"child_id,omitempty"`
 }

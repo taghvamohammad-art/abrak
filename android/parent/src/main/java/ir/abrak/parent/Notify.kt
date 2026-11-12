@@ -26,11 +26,13 @@ import java.util.concurrent.TimeUnit
 object Notifier {
     const val CH_REQUESTS = "requests"
     const val CH_ALERTS = "alerts"
+    const val CH_MESSAGES = "messages"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_REQUESTS, ctx.getString(R.string.channel_requests), NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_ALERTS, ctx.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_MESSAGES, ctx.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH))
     }
 
     fun allowed(ctx: Context): Boolean {
@@ -80,6 +82,19 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 Notifier.show(app, q.id, Notifier.CH_REQUESTS, "$who وقت بیشتر می‌خواهد", "${Fa.duration(q.minutes)}$reason")
             }
             app.store.seenRequests = o.pendingRequests.map { it.id }.toSet()
+
+            // New messages from children: one notification per child, newest text.
+            val seenMsg = app.store.seenMessages
+            val keep = HashSet<String>()
+            for (c in o.children.filter { it.unreadMessages > 0 }) {
+                val unread = app.call { it.messages(c.id) }.filter { it.from == "child" && !it.read }
+                keep += unread.map { it.id }
+                val fresh = unread.filter { it.id !in seenMsg }
+                if (fresh.isEmpty()) continue
+                val text = if (fresh.size == 1) fresh.last().text else "${fresh.last().text}\n(${Fa.num(fresh.size)} پیام تازه)"
+                Notifier.show(app, "msg-" + c.id, Notifier.CH_MESSAGES, "پیام از ${c.name}", text)
+            }
+            app.store.seenMessages = keep
 
             if (o.unackedAlerts > 0) {
                 val open = app.call { it.alerts() }.filter { !it.acked }

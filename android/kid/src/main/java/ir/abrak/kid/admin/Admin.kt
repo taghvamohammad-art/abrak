@@ -1,14 +1,18 @@
 package ir.abrak.kid.admin
 
+import android.Manifest
 import android.app.Activity
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.UserManager
+import android.telecom.TelecomManager
 import android.util.Log
 import ir.abrak.kid.KidApp
 
@@ -132,6 +136,7 @@ class Admin(context: Context) {
         }
         setSuspended(suspendedByUs, false)
         setVpnLockdown(false)
+        setKiosk(false)
         val all = listOf(
             UserManager.DISALLOW_FACTORY_RESET, UserManager.DISALLOW_SAFE_BOOT, UserManager.DISALLOW_ADD_USER,
             UserManager.DISALLOW_ADD_MANAGED_PROFILE, UserManager.DISALLOW_CONFIG_DATE_TIME,
@@ -146,10 +151,64 @@ class Admin(context: Context) {
 
     fun lockNow() = runCatching { if (isAdmin) dpm.lockNow() }
 
+    /**
+     * Full lock: pins the phone to ابرک (lock task mode) and makes its kiosk
+     * screen the home app, so a reboot comes back to it. Packages that draw
+     * the in-call screen are allowed too, so calls to the parents (and incoming
+     * calls) work; nothing can launch them except a call.
+     */
+    fun setKiosk(on: Boolean) {
+        if (!isOwner) return
+        val home = ComponentName(ctx, KIOSK_HOME)
+        runCatching {
+            if (on) {
+                val dialer = runCatching { ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
+                val pkgs = (CALL_PACKAGES + listOfNotNull(dialer)).filter { installed(it) } + ctx.packageName
+                dpm.setLockTaskPackages(component, pkgs.distinct().toTypedArray())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    // Power menu (restart, emergency call) and the phone's own lock screen stay.
+                    dpm.setLockTaskFeatures(
+                        component,
+                        DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD,
+                    )
+                }
+                dpm.setPermissionGrantState(
+                    component, ctx.packageName, Manifest.permission.CALL_PHONE,
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                )
+                ctx.packageManager.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+                val filter = IntentFilter(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    addCategory(Intent.CATEGORY_DEFAULT)
+                }
+                dpm.addPersistentPreferredActivity(component, filter, home)
+            } else {
+                dpm.clearPackagePersistentPreferredActivities(component, ctx.packageName)
+                ctx.packageManager.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                // An empty list also ends lock task mode if it is running.
+                dpm.setLockTaskPackages(component, arrayOf())
+            }
+        }.onFailure { Log.w(TAG, "kiosk $on: ${it.message}") }
+    }
+
+    /** True when ابرک may pin itself without asking (device owner allow-list). */
+    val canPin: Boolean get() = isOwner && dpm.isLockTaskPermitted(ctx.packageName)
+
+    private fun installed(pkg: String) = runCatching { ctx.packageManager.getPackageInfo(pkg, 0) }.isSuccess
+
     companion object {
         private const val TAG = "AbrakAdmin"
 
         /** The command for ADB setup, shown in the setup screen. */
         const val ADB_COMMAND = "adb shell dpm set-device-owner ir.abrak.kid/.admin.AbrakAdminReceiver"
+
+        /** Manifest activity-alias that makes the kiosk screen the home app during a full lock. */
+        const val KIOSK_HOME = "ir.abrak.kid.ui.KioskHome"
+
+        /** Telecom and the in-call screens of common phones (AOSP, Google, Samsung). */
+        val CALL_PACKAGES = listOf(
+            "com.android.server.telecom", "com.android.incallui", "com.android.dialer",
+            "com.google.android.dialer", "com.samsung.android.incallui", "com.samsung.android.dialer",
+        )
     }
 }

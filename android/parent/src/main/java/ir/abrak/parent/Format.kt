@@ -42,6 +42,20 @@ object Format {
 
     fun validTime(s: String): Boolean = hhmm.matches(s)
 
+    private val phoneRe = Regex("^\\+?[0-9]{3,15}$")
+
+    /** "۰۹۱۲ ۱۲۳-۴۵۶۷" -> "09121234567"; null if it isn't a phone number the server accepts. */
+    fun phone(input: String): String? {
+        val p = Fa.toLatinDigits(input).filter { it.isDigit() || it == '+' }
+        return p.takeIf { phoneRe.matches(it) }
+    }
+
+    /** HH:MM in the phone's time zone for a server timestamp. */
+    fun clock(s: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String? {
+        val t = parseTime(s)?.atZone(zone) ?: return null
+        return Fa.digits(String.format(java.util.Locale.ROOT, "%02d:%02d", t.hour, t.minute))
+    }
+
     /** "7", "30" -> "07:30"; null when out of range. */
     fun time(hour: String, minute: String): String? {
         val h = Fa.toLatinDigits(hour).toIntOrNull() ?: return null

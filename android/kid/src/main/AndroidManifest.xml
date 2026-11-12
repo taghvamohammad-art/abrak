@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Full lock: call the numbers the parent allowed (granted by the device owner). -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
 
     <!-- Package visibility (Android 11+): launchable apps and VPN apps. -->
     <queries>
@@ -58,6 +60,29 @@
             android:launchMode="singleInstance"
             android:showWhenLocked="false"
             android:taskAffinity="ir.abrak.kid.lock" />
+
+        <!-- Full lock. lockTaskMode pins it as soon as the device owner allows it. -->
+        <activity
+            android:name=".ui.KioskActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted"
+            android:taskAffinity="ir.abrak.kid.kiosk"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Home screen during a full lock only (enabled by Admin.setKiosk), so a reboot lands back in the kiosk. -->
+        <activity-alias
+            android:name=".ui.KioskHome"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".ui.KioskActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- Device Owner provisioning (QR code from the setup wizard, Android 10+). -->
         <activity

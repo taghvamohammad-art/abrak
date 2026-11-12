@@ -4,10 +4,12 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.os.BatteryManager
 import android.os.Build
 import android.util.Log
 import ir.abrak.core.ApiException
+import ir.abrak.core.ChatMessage
 import ir.abrak.core.DeviceApi
 import ir.abrak.core.Discovery
 import ir.abrak.core.Heartbeat
@@ -101,7 +103,10 @@ class KidApp : Application() {
         val launchable = apps.map { it.pkg }.toSet()
         val essentials = catalog.essentials()
         val unapproved = if (store.baseline.isEmpty()) emptySet() else launchable - store.baseline
-        var d = PolicyEngine.evaluate(policy, now.toLocalDateTime(), usage.minutes, launchable, essentials, catalog.vpnApps(), unapproved)
+        var d = PolicyEngine.evaluate(
+            policy, now.toLocalDateTime(), usage.minutes, launchable, essentials, catalog.vpnApps(), unapproved,
+            fullLockBypassed = store.fullLockBypass == policy.version,
+        )
 
         // Never give minutes back within a day (reinstall, cleared stats).
         val used = store.recordUsed(d.date.toString(), d.usedMin)
@@ -114,6 +119,7 @@ class KidApp : Application() {
             }
         }
         // Fail closed: without usage access we can't count, so treat time as used up.
+        // (A full lock doesn't need counting and keeps its own screen.)
         if (!access && d.lockReason == null) {
             d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials))
         }
@@ -236,6 +242,67 @@ class KidApp : Application() {
         store.pendingRequestAt = System.currentTimeMillis()
     }
 
+    // ---- chat with the parents ----
+
+    private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val messages: StateFlow<List<ChatMessage>> = _messages
+
+    /** True while a chat screen is on top; new parent messages then need no notification. */
+    @Volatile
+    var chatVisible = false
+
+    suspend fun loadMessages(notify: Boolean = false) {
+        val api = api() ?: return
+        val list = try {
+            api.messages()
+        } catch (e: ApiException) {
+            if (e.code == 401) unpaired()
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "messages: ${e.message}")
+            return
+        }
+        _messages.value = list
+        if (!notify) return
+        val fresh = list.filter { it.from == "parent" && !it.read && it.id !in store.notifiedMessages }
+        if (fresh.isEmpty()) return
+        store.notifiedMessages = (store.notifiedMessages + fresh.map { it.id }).toList().takeLast(50).toSet()
+        if (!chatVisible) notifyMessage(fresh.last())
+    }
+
+    suspend fun sendMessage(text: String) {
+        val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
+        val m = api.sendMessage(text)
+        _messages.value = _messages.value + m
+    }
+
+    /** The child opened the chat: parent messages become "seen". */
+    suspend fun markMessagesRead() {
+        if (_messages.value.none { it.from == "parent" && !it.read }) return
+        runCatching { api()?.readMessages() }
+        loadMessages()
+    }
+
+    private fun notifyMessage(m: ChatMessage) {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return
+        val open = android.app.PendingIntent.getActivity(
+            this, 2,
+            Intent(this, ir.abrak.kid.ui.MainActivity::class.java).putExtra(ir.abrak.kid.ui.MainActivity.EXTRA_CHAT, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(this, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_abrak)
+            .setContentTitle(m.author.ifBlank { "بابا و مامان" })
+            .setContentText(m.text)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(m.text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        nm.notify(NOTIF_MESSAGE, n)
+    }
+
     fun versionCode(): Int = runCatching {
         @Suppress("DEPRECATION")
         packageManager.getPackageInfo(packageName, 0).versionCode
@@ -251,6 +318,7 @@ class KidApp : Application() {
         const val TAG = "Abrak"
         const val CH_GUARD = "guard"
         const val CH_ALERTS = "alerts"
+        private const val NOTIF_MESSAGE = 3
         fun get(c: Context): KidApp = c.applicationContext as KidApp
     }
 }

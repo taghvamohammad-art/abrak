@@ -63,6 +63,7 @@ sealed interface Screen {
     data class Rules(val id: String) : Screen
     data class Apps(val id: String) : Screen
     data class History(val id: String) : Screen
+    data class Chat(val id: String) : Screen
     data object Alerts : Screen
     data object Settings : Screen
 }
@@ -137,6 +138,7 @@ private fun Navigator(app: ParentApp, state: ParentState) {
             when (top) {
                 is Screen.Child -> key(top.id) { ChildScreen(app, top.id, go, back) }
                 is Screen.Apps -> key(top.id) { AppsScreen(app, top.id, back) }
+                is Screen.Chat -> key(top.id) { ChatScreen(app, top.id, back) }
                 Screen.Alerts -> AlertsScreen(app, state, back)
                 else -> when (tab) {
                     0 -> HomeScreen(app, state, go)

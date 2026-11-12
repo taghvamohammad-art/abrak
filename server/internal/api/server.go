@@ -71,6 +71,10 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/children/{id}/adjust", s.parent(s.handleAdjust))
 	m.HandleFunc("POST /api/v1/children/{id}/lock", s.parent(s.handleToggle("locked")))
 	m.HandleFunc("POST /api/v1/children/{id}/internet", s.parent(s.handleToggle("internet")))
+	m.HandleFunc("POST /api/v1/children/{id}/full-lock", s.parent(s.handleToggle("full_lock")))
+	m.HandleFunc("GET /api/v1/children/{id}/messages", s.parent(s.handleParentMessages))
+	m.HandleFunc("POST /api/v1/children/{id}/messages", s.parent(s.handleParentSend))
+	m.HandleFunc("POST /api/v1/children/{id}/messages/read", s.parent(s.handleParentRead))
 	m.HandleFunc("POST /api/v1/children/{id}/pairing", s.parent(s.handleCreatePairing))
 	m.HandleFunc("GET /api/v1/children/{id}/usage", s.parent(s.handleUsage))
 	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
@@ -89,6 +93,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/device/alerts", s.device(s.handleDeviceAlert))
 	m.HandleFunc("PUT /api/v1/device/apps", s.device(s.handleDeviceApps))
 	m.HandleFunc("GET /api/v1/device/events", s.device(s.handleDeviceEvents))
+	m.HandleFunc("GET /api/v1/device/messages", s.device(s.handleDeviceMessages))
+	m.HandleFunc("POST /api/v1/device/messages", s.device(s.handleDeviceSend))
+	m.HandleFunc("POST /api/v1/device/messages/read", s.device(s.handleDeviceRead))
 
 	// Updates (public; the index is signed and files are content-addressed).
 	if s.mirror != nil {

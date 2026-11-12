@@ -62,6 +62,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
     var custom by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf<PairingCode?>(null) }
     var unpair by remember { mutableStateOf<DeviceSummary?>(null) }
+    var confirmFull by remember { mutableStateOf(false) }
 
     suspend fun load() {
         try {
@@ -148,8 +149,11 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
                     val on = !d.internetBlocked
                     actions.run(if (on) "اینترنت گوشی قطع شد" else "اینترنت گوشی وصل شد") { app.call { it.internet(id, on) }; load() }
                 }
-                Tile(R.drawable.ic_moon, "خواب", false, Modifier.weight(1f)) { go(Screen.Rules(id)) }
-                Tile(R.drawable.ic_chart, "گزارش", false, Modifier.weight(1f)) { go(Screen.History(id)) }
+                Tile(R.drawable.ic_shield, "قفل کامل", d.fullLock, Modifier.weight(1f), !actions.busy) {
+                    if (d.fullLock) actions.run("قفل کامل برداشته شد") { app.call { it.fullLock(id, false) }; load() }
+                    else confirmFull = true
+                }
+                Tile(R.drawable.ic_chat, "پیام‌ها", false, Modifier.weight(1f), badge = d.unreadMessages) { go(Screen.Chat(id)) }
             }
 
             val labels = appLabels(d)
@@ -209,6 +213,33 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
         }
     }
     pairing?.let { PairingDialog(it) { pairing = null } }
+    if (confirmFull && d != null) {
+        val contacts = d.rules.contacts
+        AlertDialog(
+            onDismissRequest = { confirmFull = false },
+            title = { Text("قفل کامل گوشی ${d.name}؟") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("گوشی فقط صفحه‌ی ابرک را نشان می‌دهد: هیچ اپ، صفحه‌ی اصلی یا اعلانی باز نمی‌شود. ${d.name} فقط می‌تواند برایتان پیام بفرستد و به شماره‌های مجاز زنگ بزند. تماس اضطراری از منوی دکمه‌ی پاور می‌ماند.")
+                    Text(
+                        if (contacts.isEmpty()) "هنوز شماره‌ای برای تماس تعریف نکرده‌اید (قوانین ← شماره‌های مجاز)."
+                        else "شماره‌های مجاز: " + contacts.joinToString("، ") { it.name.ifBlank { Fa.digits(it.phone) } },
+                        color = if (contacts.isEmpty()) Palette.OrangeText else Palette.Sub,
+                    )
+                    if (d.devices.any { it.mode != "full" }) {
+                        Text("روی گوشی در حالت سبک، قفل کامل قابل دور زدن است.", color = Palette.OrangeText)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    confirmFull = false
+                    actions.run("گوشی قفل کامل شد") { app.call { it.fullLock(id, true) }; load() }
+                }) { Text("قفل کن") }
+            },
+            dismissButton = { TextButton({ confirmFull = false }) { Text("انصراف") } },
+        )
+    }
     unpair?.let { device ->
         AlertDialog(
             onDismissRequest = { unpair = null },
