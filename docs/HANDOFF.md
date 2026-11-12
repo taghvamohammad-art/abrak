@@ -71,7 +71,7 @@
 
 - بالا آوردن سرور روی CHR (`docs/DEPLOY_CHR.md`) و برداشتن کد راه‌اندازی و پین CA از لاگ
 - ساختن کلیدهای discovery و update با `abrakctl keygen`، و قرار دادن `discovery.json` امضاشده در `abrak-config`
-- گذاشتن کلیدهای عمومی به‌صورت Variable در ریپوی `abrak`: `ABRAK_DISCOVERY_PUBKEY` و `ABRAK_UPDATE_PUBKEY`
+- ~~کلیدهای عمومی~~ انجام شد: کلیدهای عمومی discovery و update به‌عنوان پیش‌فرض در `android/core/build.gradle.kts` هستند (Variable هم‌نام در گیت‌هاب، اگر ساخته شود، اولویت دارد). کلید عمومی update باید در Container سرور هم به‌عنوان `ABRAK_UPDATE_PUBKEY` تنظیم شود.
 
 ## ریپوها
 

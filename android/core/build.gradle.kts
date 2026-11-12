@@ -10,16 +10,23 @@ val keys = Properties().apply {
     val f = rootProject.file("keys.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
+// CI passes unset repository variables as empty strings, so blank counts as "not set".
 fun cfg(name: String, def: String = ""): String =
-    (System.getenv(name) ?: keys.getProperty(name) ?: def).replace("\"", "")
+    listOf(System.getenv(name), keys.getProperty(name), def)
+        .firstOrNull { !it.isNullOrBlank() }.orEmpty().trim().replace("\"", "")
+
+// Public halves of the owner's Ed25519 keys (abrakctl keygen). Not secret:
+// they only verify signatures. A repository variable or keys.properties overrides them.
+val discoveryPubkey = "ZHh79iLKbgRU/bUdAxEHpJFGI1VkOxR9yZQi/HtF4I0="
+val updatePubkey = "VxKO4bZcD4g7U18v7khV8K/ddir7ErM0hLAQCrjaq80="
 
 android {
     namespace = "ir.abrak.core"
     compileSdk = 35
     defaultConfig {
         minSdk = 26
-        buildConfigField("String", "DISCOVERY_PUBKEY", "\"${cfg("ABRAK_DISCOVERY_PUBKEY")}\"")
-        buildConfigField("String", "UPDATE_PUBKEY", "\"${cfg("ABRAK_UPDATE_PUBKEY")}\"")
+        buildConfigField("String", "DISCOVERY_PUBKEY", "\"${cfg("ABRAK_DISCOVERY_PUBKEY", discoveryPubkey)}\"")
+        buildConfigField("String", "UPDATE_PUBKEY", "\"${cfg("ABRAK_UPDATE_PUBKEY", updatePubkey)}\"")
         buildConfigField("String", "DISCOVERY_URLS", "\"${cfg("ABRAK_DISCOVERY_URLS",
             "https://raw.githubusercontent.com/taghvamohammad-art/abrak-config/main/discovery.json," +
             "https://cdn.jsdelivr.net/gh/taghvamohammad-art/abrak-config@main/discovery.json")}\"")
