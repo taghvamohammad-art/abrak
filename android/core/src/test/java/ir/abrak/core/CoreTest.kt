@@ -58,6 +58,9 @@ class CoreTest {
         assertEquals("۱:۴۵", Fa.clock(105))
         assertEquals("۱ ساعت و ۴۵ دقیقه", Fa.duration(105))
         assertEquals("123456", Fa.toLatinDigits("۱۲۳٤٥٦"))
+        assertEquals(Triple(1405, 8, 21), Fa.toJalali(2026, 11, 12))
+        assertEquals(Triple(1403, 1, 1), Fa.toJalali(2024, 3, 20))
+        assertEquals("پنجشنبه ۲۱ آبان", Fa.dateTitle(java.time.LocalDate.of(2026, 11, 12)))
     }
 
     @Test
