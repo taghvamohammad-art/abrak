@@ -37,6 +37,7 @@ import ir.abrak.core.Alert
 import ir.abrak.core.DayUsageEntry
 import ir.abrak.core.Fa
 import ir.abrak.parent.Format
+import ir.abrak.parent.LiveService
 import ir.abrak.parent.Notifier
 import ir.abrak.parent.ParentApp
 import ir.abrak.parent.ParentState
@@ -247,10 +248,21 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("اعلان‌ها", style = MaterialTheme.typography.titleLarge)
                 Text(
-                    if (notifOk) "درخواست وقت و هشدارها را وقتی اپ بسته است هم خبر می‌دهیم. بررسی پس‌زمینه حدوداً هر ۱۵ دقیقه است و در حالت صرفه‌جویی باتری ممکن است دیرتر شود."
+                    if (notifOk) "پیام‌ها، درخواست وقت و هشدارها را وقتی اپ بسته است هم خبر می‌دهیم."
                     else "اعلان‌های کودک‌بان خاموش است؛ درخواست وقت و هشدارها را فقط وقتی اپ باز است می‌بینید.",
                     style = MaterialTheme.typography.bodyMedium, color = if (notifOk) MaterialTheme.colorScheme.onSurfaceVariant else Palette.OrangeText,
                 )
+                var instant by remember { mutableStateOf(app.store.instant) }
+                SwitchRow(
+                    "اعلان فوری",
+                    if (instant) "کودک‌بان در پس‌زمینه وصل می‌ماند و پیام‌ها چند ثانیه‌ای می‌رسند. یک اعلان ثابت کوچک نشان داده می‌شود."
+                    else "خاموش: بررسی حدوداً هر ۱۵ دقیقه، با مصرف باتری کمتر.",
+                    instant,
+                ) { on ->
+                    instant = on
+                    app.store.instant = on
+                    if (on) LiveService.start(ctx) else LiveService.stop(ctx)
+                }
                 SoftButton(if (notifOk) "تنظیمات اعلان" else "روشن کردن اعلان‌ها", {
                     ctx.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)

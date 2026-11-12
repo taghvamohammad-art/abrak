@@ -24,6 +24,9 @@ import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 object Notifier {
+    const val EXTRA_CHAT = "chat_child"
+    const val CH_LIVE = "live"
+    private const val MAX_ALERTS = 4
     const val CH_REQUESTS = "requests"
     const val CH_ALERTS = "alerts"
     const val CH_MESSAGES = "messages"
@@ -33,6 +36,7 @@ object Notifier {
         nm.createNotificationChannel(NotificationChannel(CH_REQUESTS, ctx.getString(R.string.channel_requests), NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_ALERTS, ctx.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_MESSAGES, ctx.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CH_LIVE, ctx.getString(R.string.channel_live), NotificationManager.IMPORTANCE_MIN))
     }
 
     fun allowed(ctx: Context): Boolean {
@@ -42,11 +46,12 @@ object Notifier {
         return ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     }
 
-    fun show(ctx: Context, key: String, channel: String, title: String, text: String) {
+    fun show(ctx: Context, key: String, channel: String, title: String, text: String, chatChild: String? = null) {
         if (!allowed(ctx)) return
+        val intent = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (chatChild != null) intent.putExtra(EXTRA_CHAT, chatChild)
         val open = PendingIntent.getActivity(
-            ctx, 0,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            ctx, key.hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = Notification.Builder(ctx, channel)
@@ -56,8 +61,71 @@ object Notifier {
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setCategory(if (channel == CH_MESSAGES) Notification.CATEGORY_MESSAGE else Notification.CATEGORY_REMINDER)
             .build()
         ctx.getSystemService(NotificationManager::class.java).notify(key.hashCode(), n)
+    }
+
+    fun cancel(ctx: Context, key: String) {
+        ctx.getSystemService(NotificationManager::class.java).cancel(key.hashCode())
+    }
+
+    /**
+     * Notifies whatever is new since last time: time requests, messages from
+     * children and alerts. Used by the live connection (on every server hint)
+     * and by the 15-minute background check. While the app is open, requests
+     * and alerts are already on screen, so only messages notify, and not for
+     * the chat that is open.
+     */
+    suspend fun check(app: ParentApp) {
+        val o = app.call { it.family() }
+        val names = o.children.associate { it.id to it.name }
+        val quiet = app.foreground
+
+        val seenReq = app.store.seenRequests
+        if (!quiet) {
+            for (q in o.pendingRequests.filter { it.id !in seenReq }) {
+                val who = names[q.childId] ?: "فرزندتان"
+                val reason = if (q.reason.isBlank()) "" else "\n«${q.reason}»"
+                show(app, q.id, CH_REQUESTS, "$who وقت بیشتر می‌خواهد", "${Fa.duration(q.minutes)}$reason")
+            }
+        }
+        app.store.seenRequests = o.pendingRequests.map { it.id }.toSet()
+
+        // One notification per child, with the newest text.
+        val seenMsg = app.store.seenMessages
+        val keep = HashSet<String>()
+        for (c in o.children) {
+            if (c.unreadMessages == 0) {
+                cancel(app, "msg-" + c.id)
+                continue
+            }
+            val unread = app.call { it.messages(c.id) }.filter { it.from == "child" && !it.read }
+            keep += unread.map { it.id }
+            val fresh = unread.filter { it.id !in seenMsg }
+            if (fresh.isEmpty() || app.openChat == c.id) continue
+            val text = if (unread.size == 1) unread.last().text else "${unread.last().text}\n(${Fa.num(unread.size)} پیام خوانده‌نشده)"
+            show(app, "msg-" + c.id, CH_MESSAGES, "پیام از ${c.name}", text, chatChild = c.id)
+        }
+        app.store.seenMessages = keep
+
+        if (o.unackedAlerts > 0) {
+            val open = app.call { it.alerts() }.filter { !it.acked }
+            val seen = app.store.seenAlerts
+            val fresh = open.filter { it.id !in seen }
+            if (!quiet) {
+                for (a in fresh.take(MAX_ALERTS)) {
+                    val who = names[a.childId]?.let { " · $it" } ?: ""
+                    show(app, a.id, CH_ALERTS, Format.alertTitle(a.type) + who, a.detail.ifBlank { "برای جزئیات کودک‌بان را باز کنید." })
+                }
+                if (fresh.size > MAX_ALERTS) {
+                    show(app, "more-alerts", CH_ALERTS, "هشدارهای بیشتر", "${Fa.num(fresh.size - MAX_ALERTS)} هشدار دیگر در کودک‌بان منتظر شماست.")
+                }
+            }
+            app.store.seenAlerts = open.map { it.id }.toSet()
+        } else {
+            app.store.seenAlerts = emptySet()
+        }
     }
 }
 
@@ -70,47 +138,10 @@ object Notifier {
 class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext as ParentApp
-        if (!app.store.registered || app.foreground) return Result.success()
+        // The live connection already notifies instantly; nothing to poll for.
+        if (!app.store.registered || app.liveService) return Result.success()
         return try {
-            val o = app.call { it.family() }
-            val names = o.children.associate { it.id to it.name }
-
-            val seenReq = app.store.seenRequests
-            for (q in o.pendingRequests.filter { it.id !in seenReq }) {
-                val who = names[q.childId] ?: "فرزندتان"
-                val reason = if (q.reason.isBlank()) "" else "\n«${q.reason}»"
-                Notifier.show(app, q.id, Notifier.CH_REQUESTS, "$who وقت بیشتر می‌خواهد", "${Fa.duration(q.minutes)}$reason")
-            }
-            app.store.seenRequests = o.pendingRequests.map { it.id }.toSet()
-
-            // New messages from children: one notification per child, newest text.
-            val seenMsg = app.store.seenMessages
-            val keep = HashSet<String>()
-            for (c in o.children.filter { it.unreadMessages > 0 }) {
-                val unread = app.call { it.messages(c.id) }.filter { it.from == "child" && !it.read }
-                keep += unread.map { it.id }
-                val fresh = unread.filter { it.id !in seenMsg }
-                if (fresh.isEmpty()) continue
-                val text = if (fresh.size == 1) fresh.last().text else "${fresh.last().text}\n(${Fa.num(fresh.size)} پیام تازه)"
-                Notifier.show(app, "msg-" + c.id, Notifier.CH_MESSAGES, "پیام از ${c.name}", text)
-            }
-            app.store.seenMessages = keep
-
-            if (o.unackedAlerts > 0) {
-                val open = app.call { it.alerts() }.filter { !it.acked }
-                val seen = app.store.seenAlerts
-                val fresh = open.filter { it.id !in seen }
-                for (a in fresh.take(MAX_ALERTS)) {
-                    val who = names[a.childId]?.let { " · $it" } ?: ""
-                    Notifier.show(app, a.id, Notifier.CH_ALERTS, Format.alertTitle(a.type) + who, a.detail.ifBlank { "برای جزئیات کودک‌بان را باز کنید." })
-                }
-                if (fresh.size > MAX_ALERTS) {
-                    Notifier.show(app, "more-alerts", Notifier.CH_ALERTS, "هشدارهای بیشتر", "${Fa.num(fresh.size - MAX_ALERTS)} هشدار دیگر در کودک‌بان منتظر شماست.")
-                }
-                app.store.seenAlerts = open.map { it.id }.toSet()
-            } else {
-                app.store.seenAlerts = emptySet()
-            }
+            Notifier.check(app)
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -124,7 +155,6 @@ class CheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
 
     companion object {
         private const val NAME = "check"
-        private const val MAX_ALERTS = 4
 
         fun schedule(ctx: Context) {
             val req = PeriodicWorkRequestBuilder<CheckWorker>(15, TimeUnit.MINUTES)

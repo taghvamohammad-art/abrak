@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.ChatMessage
 import ir.abrak.parent.Format
+import ir.abrak.parent.Notifier
 import ir.abrak.parent.ParentApp
 import ir.abrak.ui.Palette
 import kotlinx.coroutines.CancellationException
@@ -67,6 +69,11 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
     LaunchedEffect(id) {
         load()
         app.events.collect { ev -> if (ev.type == "message" && (ev.childId.isEmpty() || ev.childId == id)) load() }
+    }
+    DisposableEffect(id) {
+        app.openChat = id
+        Notifier.cancel(app, "msg-$id")
+        onDispose { if (app.openChat == id) app.openChat = null }
     }
     LaunchedEffect(messages?.size) { messages?.let { if (it.isNotEmpty()) list.animateScrollToItem(it.lastIndex) } }
 

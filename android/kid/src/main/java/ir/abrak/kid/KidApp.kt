@@ -275,7 +275,20 @@ class KidApp : Application() {
         val fresh = list.filter { it.from == "parent" && !it.read && it.id !in store.notifiedMessages }
         if (fresh.isEmpty()) return
         store.notifiedMessages = (store.notifiedMessages + fresh.map { it.id }).toList().takeLast(50).toSet()
-        if (!chatVisible) notifyMessage(fresh.last())
+        if (!chatVisible) {
+            notifyMessage(fresh.last())
+            showPopup()
+        }
+    }
+
+    /** Pops the message up over whatever is on screen (device owner may start activities from the background). */
+    private fun showPopup() {
+        runCatching {
+            startActivity(
+                Intent(this, ir.abrak.kid.ui.MessagePopupActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }.onFailure { Log.w(TAG, "message popup: ${it.message}") }
     }
 
     suspend fun sendMessage(text: String) {
@@ -286,6 +299,7 @@ class KidApp : Application() {
 
     /** The child opened the chat: parent messages become "seen". */
     suspend fun markMessagesRead() {
+        getSystemService(NotificationManager::class.java).cancel(NOTIF_MESSAGE)
         if (_messages.value.none { it.from == "parent" && !it.read }) return
         runCatching { api()?.readMessages() }
         loadMessages()
@@ -300,12 +314,20 @@ class KidApp : Application() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Also the fallback when Android won't start the popup directly (screen off, locked).
+        val popup = android.app.PendingIntent.getActivity(
+            this, 4, Intent(this, ir.abrak.kid.ui.MessagePopupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val n = androidx.core.app.NotificationCompat.Builder(this, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_abrak)
             .setContentTitle(m.author.ifBlank { "بابا و مامان" })
             .setContentText(m.text)
             .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(m.text))
             .setContentIntent(open)
+            .setFullScreenIntent(popup, true)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
         nm.notify(NOTIF_MESSAGE, n)
