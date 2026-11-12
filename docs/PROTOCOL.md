@@ -124,5 +124,6 @@ Heartbeat (every minute while the screen is on, every 15 minutes otherwise):
 The server never lowers a day's recorded `used_min`, so wiping app data doesn't give back minutes. It raises alerts for:
 
 - clock skew greater than 10 minutes
+- `offline` is not raised while a `sleep` schedule is on, nor in the first `OfflineAfter` after it ends: a phone dozing at night is expected.
 - `permissions_ok` changing from true to false (a newly paired phone starts as "unknown", so the first heartbeat before usage access is granted doesn't count)
 - returning online after an offline alert

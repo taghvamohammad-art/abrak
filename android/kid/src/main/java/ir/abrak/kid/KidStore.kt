@@ -44,6 +44,11 @@ class KidStore(context: Context) {
         get() = p.getStringSet("reported", emptySet()) ?: emptySet()
         set(v) = p.edit().putStringSet("reported", v).apply()
 
+    /** Until when (epoch ms) the parent allowed installing APK files on the phone. */
+    var installUntil: Long
+        get() = p.getLong("install_until", 0)
+        set(v) = p.edit().putLong("install_until", v).apply()
+
     /** Policy version for which the parent lifted the full lock on the phone with the PIN. */
     var fullLockBypass: Long
         get() = p.getLong("full_lock_bypass", -1)

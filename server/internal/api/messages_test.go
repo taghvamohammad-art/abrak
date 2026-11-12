@@ -154,3 +154,64 @@ func TestNewFamilyCodeOwnerOnly(t *testing.T) {
 		t.Fatalf("owner family %+v", fam)
 	}
 }
+
+func TestNoOfflineAlertAtBedtime(t *testing.T) {
+	e := newEnv(t) // clock: Thursday 10:00 in Tehran
+	ptok, cid, dtok, _ := e.setupFamily()
+	var pol Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &pol)
+	rules := pol.Rules
+	rules.Schedules = []model.Schedule{{Name: "خواب", Kind: "sleep", Start: "09:00", End: "11:00"}}
+	e.do("PUT", "/api/v1/children/"+cid+"/rules", ptok, rules, 200, nil)
+
+	offline := func() int {
+		var alerts []model.Alert
+		e.do("GET", "/api/v1/alerts", ptok, nil, 200, &alerts)
+		n := 0
+		for _, a := range alerts {
+			if a.Type == "offline" {
+				n++
+			}
+		}
+		return n
+	}
+	e.clk.Add(31 * time.Minute) // 10:31, asleep
+	e.srv.monitorOnce()
+	if offline() != 0 {
+		t.Fatal("no offline alert during bedtime")
+	}
+	e.clk.Add(49 * time.Minute) // 11:20, just woke up: grace period
+	e.srv.monitorOnce()
+	if offline() != 0 {
+		t.Fatal("no offline alert right after bedtime")
+	}
+	e.clk.Add(15 * time.Minute) // 11:35: silent half an hour past bedtime
+	e.srv.monitorOnce()
+	if offline() != 1 {
+		t.Fatal("offline alert expected after bedtime")
+	}
+}
+
+func TestSleepingWindow(t *testing.T) {
+	tehran, _ := time.LoadLocation("Asia/Tehran")
+	at := func(s string) time.Time {
+		v, _ := time.ParseInLocation("2006-01-02 15:04", s, tehran)
+		return v
+	}
+	night := []model.Schedule{{Kind: "sleep", Start: "22:00", End: "07:00", Days: []int{4}}} // Thursday nights only
+	cases := map[string]bool{
+		"2026-11-12 21:59": false,
+		"2026-11-12 22:00": true, // Thursday evening
+		"2026-11-13 06:59": true, // Friday morning belongs to Thursday's night
+		"2026-11-13 07:00": false,
+		"2026-11-13 23:00": false, // Friday night: not listed
+	}
+	for s, want := range cases {
+		if got := sleeping(night, at(s)); got != want {
+			t.Errorf("%s: %v, want %v", s, got, want)
+		}
+	}
+	if sleeping([]model.Schedule{{Kind: "school", Start: "07:00", End: "13:00"}}, at("2026-11-12 08:00")) {
+		t.Error("only sleep schedules count")
+	}
+}

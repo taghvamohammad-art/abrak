@@ -83,10 +83,11 @@ class Admin(context: Context) {
             UserManager.DISALLOW_ADD_USER,
             UserManager.DISALLOW_ADD_MANAGED_PROFILE,
             UserManager.DISALLOW_CONFIG_DATE_TIME,
-            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
             UserManager.DISALLOW_CONFIG_VPN,
             UserManager.DISALLOW_APPS_CONTROL,
         )
+        installWindow = null
+        syncInstallWindow()
         for (r in restrictions) runCatching { dpm.addUserRestriction(component, r) }
             .onFailure { Log.w(TAG, "restriction $r: ${it.message}") }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -101,6 +102,25 @@ class Admin(context: Context) {
             if (maintenance) dpm.clearUserRestriction(component, UserManager.DISALLOW_DEBUGGING_FEATURES)
             else dpm.addUserRestriction(component, UserManager.DISALLOW_DEBUGGING_FEATURES)
         }
+    }
+
+    private var installWindow: Boolean? = null
+
+    /**
+     * APK files (from Telegram, a browser, a file manager) can't be installed,
+     * except while the parent opened a short window with the PIN on the phone.
+     * Called every tick, so the window closes on time by itself. New apps still
+     * stay closed until the parent approves them in کودک‌بان.
+     */
+    fun syncInstallWindow() {
+        if (!isOwner) return
+        val open = System.currentTimeMillis() < KidApp.get(ctx).store.installUntil
+        if (installWindow == open) return
+        installWindow = open
+        runCatching {
+            if (open) dpm.clearUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+            else dpm.addUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        }.onFailure { Log.w(TAG, "install window: ${it.message}") }
     }
 
     /** Suspends exactly [pkgs] among the packages we manage; returns the ones that failed. */

@@ -87,6 +87,7 @@ class KidApp : Application() {
 
     /** One enforcement cycle. Cheap; runs every 15 s while the screen is on. */
     suspend fun tick(): Decision? = cycle.withLock {
+        admin.syncInstallWindow()
         val policy = store.policy
         val owner = admin.isOwner
         val access = tracker.hasPermission()
