@@ -77,6 +77,8 @@ data class Policy(
     @SerialName("today_extra_min") val todayExtraMin: Int = 0,
     val rules: Rules = Rules(),
     @SerialName("server_time") val serverTime: Long = 0,
+    /** The parent turned down a time request on [date]: no more asking that day. */
+    @SerialName("requests_closed") val requestsClosed: Boolean = false,
 )
 
 // ---- parent API ----

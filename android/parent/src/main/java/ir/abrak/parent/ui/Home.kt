@@ -118,7 +118,7 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
                 RequestCard(
                     q, names[q.childId] ?: "فرزند", actions.busy,
                     onApprove = { m -> actions.run("${Fa.duration(m)} به وقت امروز اضافه شد") { app.call { it.approve(q.id, m) }; app.refresh() } },
-                    onDeny = { actions.run("درخواست رد شد") { app.call { it.deny(q.id) }; app.refresh() } },
+                    onDeny = { actions.run("درخواست رد شد؛ تا فردا نمی‌تواند دوباره وقت بخواهد") { app.call { it.deny(q.id) }; app.refresh() } },
                 )
             }
         }

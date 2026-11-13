@@ -410,3 +410,26 @@ func TestRemoteAppUpdate(t *testing.T) {
 	e.do("POST", "/api/v1/devices/"+did+"/update", "", nil, 401, nil)
 	e.do("POST", "/api/v1/devices/nope/update", ptok, nil, 404, nil)
 }
+
+// Once the parent says no, the child can't ask again until tomorrow.
+func TestDeniedRequestClosesTheDay(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, dtok, _ := e.setupFamily()
+	var q model.TimeRequest
+	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 201, &q)
+	e.do("POST", "/api/v1/requests/"+q.ID+"/deny", ptok, nil, 200, nil)
+	var p Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &p)
+	if !p.RequestsClosed {
+		t.Fatal("policy should say requests are closed")
+	}
+	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 400, nil)
+
+	e.clk.Add(24 * time.Hour)
+	var next Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &next)
+	if next.RequestsClosed {
+		t.Fatal("next day requests should be open again")
+	}
+	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 201, nil)
+}

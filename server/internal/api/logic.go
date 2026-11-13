@@ -37,6 +37,8 @@ type Policy struct {
 	TodayExtraMin int         `json:"today_extra_min"` // added to daily limit on Date only
 	Rules         model.Rules `json:"rules"`
 	ServerTime    int64       `json:"server_time"` // unix ms, for clock-tamper detection
+	// The parent said no to a time request today: no more asking until tomorrow.
+	RequestsClosed bool `json:"requests_closed,omitempty"`
 }
 
 func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
@@ -47,15 +49,28 @@ func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
 	}
 	day := s.today(st, c.FamilyID)
 	return Policy{
-		Version:       c.PolicyVer,
-		ChildName:     c.Name,
-		BirthYear:     c.BirthYear,
-		Timezone:      tz,
-		Date:          day,
-		TodayExtraMin: c.Adjust[day],
-		Rules:         c.Rules,
-		ServerTime:    s.cfg.Now().UnixMilli(),
+		Version:        c.PolicyVer,
+		ChildName:      c.Name,
+		BirthYear:      c.BirthYear,
+		Timezone:       tz,
+		Date:           day,
+		TodayExtraMin:  c.Adjust[day],
+		Rules:          c.Rules,
+		ServerTime:     s.cfg.Now().UnixMilli(),
+		RequestsClosed: s.deniedToday(st, c),
 	}
+}
+
+// deniedToday: a time request of this child was turned down today (family time).
+func (s *Server) deniedToday(st *model.State, c *model.Child) bool {
+	loc := s.loc(st, c.FamilyID)
+	day := s.today(st, c.FamilyID)
+	for _, q := range st.Requests {
+		if q.ChildID == c.ID && q.Status == model.ReqDenied && q.Created.In(loc).Format("2006-01-02") == day {
+			return true
+		}
+	}
+	return false
 }
 
 // ChildSummary is what the parent dashboard shows per child.

@@ -224,6 +224,9 @@ func (s *Server) handleDeviceRequest(w http.ResponseWriter, r *http.Request, d m
 				return invalid("a request is already pending")
 			}
 		}
+		if s.deniedToday(st, c) {
+			return invalid("requests are closed for today")
+		}
 		q = model.TimeRequest{
 			ID: newID("req"), ChildID: c.ID, DeviceID: d.ID, Minutes: in.Minutes,
 			Reason: truncate(strings.TrimSpace(in.Reason), 200), Status: model.ReqPending, Created: s.cfg.Now(),
