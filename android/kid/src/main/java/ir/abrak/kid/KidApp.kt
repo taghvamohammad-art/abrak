@@ -198,7 +198,7 @@ class KidApp : Application() {
                     policyVersion = policy.version,
                     date = (d?.date ?: today()).toString(),
                     usedMin = d?.usedMin ?: 0,
-                    apps = usage?.minutes ?: emptyMap(),
+                    apps = usage?.minutes?.filterKeys { it != packageName } ?: emptyMap(),
                     foreground = usage?.foreground ?: "",
                     battery = battery,
                     permissionsOk = tracker.hasPermission() && admin.isAdmin,
