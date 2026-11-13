@@ -294,6 +294,11 @@ func release(args []string) error {
 		}
 		rel.Patches = append(rel.Patches, updates.Patch{FromVersionCode: from, FromSHA256: oldSHA, File: pf})
 	}
+	// Builds can finish out of order (re-runs): never replace a newer release.
+	if old, ok := ix.Apps[*app]; ok && old.VersionCode > rel.VersionCode {
+		fmt.Fprintf(os.Stderr, "%s: index already has %d, keeping it over %d\n", *app, old.VersionCode, rel.VersionCode)
+		rel = old
+	}
 	ix.Apps[*app] = rel
 	ix.IssuedAt = time.Now().Unix()
 	return writeSigned(*out, priv, ix)
