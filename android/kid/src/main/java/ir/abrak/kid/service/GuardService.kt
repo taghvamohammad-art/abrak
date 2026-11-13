@@ -111,6 +111,7 @@ class GuardService : LifecycleService() {
                         "policy" -> app.refreshPolicy(ev.version)
                         "message" -> app.loadMessages(notify = true)
                         "unpaired" -> app.refreshPolicy(Long.MAX_VALUE) // 401 → release
+                        "update" -> app.scope.launch { app.updateNow() }
                     }
                 }
             } catch (e: ApiException) {
@@ -126,17 +127,7 @@ class GuardService : LifecycleService() {
     private suspend fun updateLoop() {
         delay(60_000)
         while (lifecycleScope.isActive) {
-            try {
-                val rel = app.updater.check()
-                if (rel != null) {
-                    val dl = app.updater.download(rel)
-                    Log.i(TAG, "update ${rel.versionName}: ${dl.bytes} bytes (patch=${dl.viaPatch})")
-                    // Silent as device owner; otherwise Android shows its confirm dialog.
-                    app.updater.install(dl.file)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "update: ${e.message}")
-            }
+            app.updateNow()
             delay(6 * 60 * 60_000L)
         }
     }

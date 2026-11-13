@@ -322,6 +322,20 @@ fun RequestTimeDialog(onDone: () -> Unit) {
     var reason by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val state by app.state.collectAsStateWithLifecycle()
+    val policy = state.policy
+    // Only for the day it was said: a policy left over from yesterday doesn't count.
+    var closed by remember { mutableStateOf(false) }
+    val saidNo = closed || (policy?.requestsClosed == true && policy.date == state.decision?.date?.toString())
+    if (saidNo) {
+        AlertDialog(
+            onDismissRequest = onDone,
+            title = { Text("امروز دیگه نمی‌شه") },
+            text = { Text("بابا و مامان امروز به درخواست وقتت جواب منفی دادن. فردا دوباره می‌تونی وقت بخوای.") },
+            confirmButton = { TextButton(onDone) { Text("باشه") } },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text("چقدر وقت می‌خوای؟") },
@@ -345,7 +359,15 @@ fun RequestTimeDialog(onDone: () -> Unit) {
                         onDone()
                         null
                     } catch (e: ApiException) {
-                        if (e.code == 400) "یک درخواست قبلی هنوز جواب نگرفته" else "ارسال نشد"
+                        when {
+                            e.code == 400 && e.message.orEmpty().contains("closed") -> {
+                                closed = true
+                                app.refreshPolicy(Long.MAX_VALUE - 1)
+                                null
+                            }
+                            e.code == 400 -> "یک درخواست قبلی هنوز جواب نگرفته"
+                            else -> "ارسال نشد"
+                        }
                     } catch (e: Exception) {
                         "اتصال برقرار نیست"
                     }

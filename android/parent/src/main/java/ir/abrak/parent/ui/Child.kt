@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
 
 /** Display names for packages: labels saved in rules, then what the phone reported. */
 fun appLabels(d: ChildDetail): Map<String, String> =
+    d.devices.fold(emptyMap<String, String>()) { m, dev -> m + dev.labels } +
     d.rules.apps.filter { it.label.isNotBlank() }.associate { it.pkg to it.label } +
         d.installed.filter { it.label.isNotBlank() }.associate { it.pkg to it.label }
 
@@ -64,6 +65,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
     var custom by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf<PairingCode?>(null) }
     var unpair by remember { mutableStateOf<DeviceSummary?>(null) }
+    var unpairSure by remember { mutableStateOf(false) } // second step of the confirmation
     var confirmFull by remember { mutableStateOf(false) }
 
     suspend fun load() {
@@ -247,17 +249,34 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
         )
     }
     unpair?.let { device ->
-        AlertDialog(
-            onDismissRequest = { unpair = null },
-            title = { Text("حذف اتصال این گوشی؟") },
-            text = { Text("«${device.model.ifBlank { "گوشی" }}» از خانواده جدا می‌شود و ابرک دیگر قوانین را روی آن اجرا نمی‌کند. برای برگشتن باید دوباره کد اتصال بدهید.") },
+        val phone = device.model.ifBlank { "گوشی" }
+        val child = d?.name.orEmpty()
+        val close = { unpair = null; unpairSure = false }
+        if (!unpairSure) AlertDialog(
+            onDismissRequest = close,
+            title = { Text("حذف اتصال گوشی $child؟") },
+            text = {
+                Text(
+                    "با این کار «$phone» از خانواده جدا می‌شود و همان لحظه آزاد می‌شود:\n" +
+                        "• محدودیت زمان، قفل‌ها و قوانین اپ‌ها برداشته می‌شوند.\n" +
+                        "• دیگر مصرف، پیام و هشدار این گوشی را نمی‌بینید.\n" +
+                        "• برای برگرداندن، باید در ابرک دوباره کد اتصال تازه وارد کنید.\n\n" +
+                        "اگر فقط می‌خواهید کمی آزاد باشد، به‌جای این کار وقت اضافه بدهید یا قفل را بردارید.",
+                )
+            },
+            confirmButton = { TextButton({ unpairSure = true }) { Text("ادامه", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(close) { Text("انصراف") } },
+        ) else AlertDialog(
+            onDismissRequest = close,
+            title = { Text("مطمئنید؟") },
+            text = { Text("اتصال «$phone» برای همیشه حذف می‌شود و گوشی $child بی‌محدودیت می‌شود. این کار برگشت ندارد.") },
             confirmButton = {
                 TextButton({
-                    unpair = null
-                    actions.run("اتصال گوشی حذف شد") { app.call { it.deleteDevice(device.id) }; load(); app.refresh() }
-                }) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
+                    close()
+                    actions.run("اتصال گوشی $child حذف شد") { app.call { it.deleteDevice(device.id) }; load(); app.refresh() }
+                }) { Text("بله، حذف کن", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ unpair = null }) { Text("انصراف") } },
+            dismissButton = { TextButton(close) { Text("نه، بماند") } },
         )
     }
 }

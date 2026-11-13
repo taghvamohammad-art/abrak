@@ -285,21 +285,25 @@ func TestClockSkewAndPermissionAlerts(t *testing.T) {
 	}
 }
 
-func TestOfflineAlert(t *testing.T) {
+// A phone going quiet (or coming back) is not an alert.
+func TestNoOfflineAlerts(t *testing.T) {
 	e := newEnv(t)
-	ptok, _, _, _ := e.setupFamily()
-	e.clk.Add(31 * time.Minute)
+	ptok, _, dtok, _ := e.setupFamily()
+	e.clk.Add(3 * time.Hour)
 	e.srv.monitorOnce()
-	e.srv.monitorOnce() // only once
+	e.do("POST", "/api/v1/device/heartbeat", dtok, map[string]any{
+		"policy_version": 1, "date": e.clk.Now().Format("2006-01-02"), "used_min": 0,
+		"apps": map[string]int{}, "permissions_ok": true, "device_time": e.clk.Now().UnixMilli(),
+	}, 200, nil)
 	var alerts []model.Alert
 	e.do("GET", "/api/v1/alerts", ptok, nil, 200, &alerts)
 	n := 0
 	for _, a := range alerts {
-		if a.Type == "offline" {
+		if a.Type == "offline" || a.Type == "back_online" {
 			n++
 		}
 	}
-	if n != 1 {
+	if n != 0 {
 		t.Fatalf("offline alerts %d", n)
 	}
 }
@@ -376,4 +380,56 @@ func TestStorePersists(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+func TestRemoteAppUpdate(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, dtok, did := e.setupFamily()
+	hb := func() map[string]any {
+		var out map[string]any
+		e.do("POST", "/api/v1/device/heartbeat", dtok, map[string]any{
+			"policy_version": 1, "date": e.clk.Now().Format("2006-01-02"), "used_min": 0,
+			"apps": map[string]int{}, "permissions_ok": true, "device_time": e.clk.Now().UnixMilli(),
+		}, 200, &out)
+		return out
+	}
+	if hb()["update"] != nil {
+		t.Fatal("update before any request")
+	}
+	var r map[string]any
+	e.do("POST", "/api/v1/devices/"+did+"/update", ptok, nil, 202, &r)
+	if r["online"] != false {
+		t.Fatalf("reply %v", r)
+	}
+	if hb()["update"] != true {
+		t.Fatal("heartbeat did not carry the update request")
+	}
+	if hb()["update"] != nil {
+		t.Fatal("update request delivered twice")
+	}
+	e.do("POST", "/api/v1/devices/"+did+"/update", "", nil, 401, nil)
+	e.do("POST", "/api/v1/devices/nope/update", ptok, nil, 404, nil)
+}
+
+// Once the parent says no, the child can't ask again until tomorrow.
+func TestDeniedRequestClosesTheDay(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, dtok, _ := e.setupFamily()
+	var q model.TimeRequest
+	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 201, &q)
+	e.do("POST", "/api/v1/requests/"+q.ID+"/deny", ptok, nil, 200, nil)
+	var p Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &p)
+	if !p.RequestsClosed {
+		t.Fatal("policy should say requests are closed")
+	}
+	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 400, nil)
+
+	e.clk.Add(24 * time.Hour)
+	var next Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &next)
+	if next.RequestsClosed {
+		t.Fatal("next day requests should be open again")
+	}
+	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 201, nil)
 }

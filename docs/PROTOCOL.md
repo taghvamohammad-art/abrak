@@ -67,6 +67,7 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | POST | /api/v1/children/{id}/pairing | | → `{code,expires}` (6 digits, 10 min) |
 | GET | /api/v1/children/{id}/usage | | last 90 days |
 | DELETE | /api/v1/devices/{id} | | unpair |
+| POST | /api/v1/devices/{id}/update | | ask the phone to update ابرک now → 202 `{online}`; pushes `{"type":"update"}`, or `update:true` in its next heartbeat reply |
 | GET | /api/v1/requests[?status=all] | | |
 | POST | /api/v1/requests/{id}/approve | `{minutes?}` | can grant less than asked |
 | POST | /api/v1/requests/{id}/deny | | |
@@ -82,7 +83,7 @@ Every change to a child increments `policy_version` and pushes `{"type":"policy"
 |---|---|---|---|
 | POST | /api/v1/device/pair | `{code,model,android_sdk,mode:"full"\|"light"}` | → `{token,device_id,policy}` |
 | GET | /api/v1/device/policy | | full Policy (see below) |
-| POST | /api/v1/device/heartbeat | see below | → `{server_time,policy_version}` |
+| POST | /api/v1/device/heartbeat | see below | → `{server_time,policy_version,update?}` |
 | POST | /api/v1/device/requests | `{minutes:5..240,reason}` | one pending request at a time |
 | POST | /api/v1/device/alerts | `{type,detail}` | tamper and other events |
 | PUT | /api/v1/device/apps | `{apps:[{package,label,system}]}` | launchable apps, for the parent's rules screen |
@@ -97,7 +98,7 @@ Policy:
 
 ```json
 {"version":3,"child_name":"آرین","timezone":"Asia/Tehran","date":"2026-11-12",
- "today_extra_min":30,"server_time":1794470000000,
+ "today_extra_min":30,"server_time":1794470000000,"requests_closed":false,
  "rules":{"daily_limit_min":180,"schedules":[{"name":"خواب","kind":"sleep","days":[],"start":"22:00","end":"07:00"}],
           "apps":[{"package":"com.google.android.youtube","mode":"limit","limit_min":60}],
           "locked":false,"internet_blocked":false,"approve_new_apps":true,"block_vpn_apps":true,

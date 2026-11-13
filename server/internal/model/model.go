@@ -105,6 +105,9 @@ type DeviceStatus struct {
 	PermissionsOK bool           `json:"permissions_ok"`
 	ClockSkewSec  int            `json:"clock_skew_sec"`
 	AppVersion    int            `json:"app_version"`
+	// Display names for the packages above (apps without a launcher icon,
+	// like the home screen, aren't in the installed list).
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 type Device struct {
@@ -119,6 +122,8 @@ type Device struct {
 	AppliedVer     int64        `json:"applied_version"`
 	Status         DeviceStatus `json:"status"`
 	OfflineAlerted bool         `json:"offline_alerted"`
+	// A parent asked this phone to update ابرک; delivered with the next heartbeat.
+	UpdateWanted bool `json:"update_wanted,omitempty"`
 }
 
 // Invite lets another parent join an existing family (single use).

@@ -265,7 +265,7 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
                 var instant by remember { mutableStateOf(app.store.instant) }
                 SwitchRow(
                     "اعلان فوری",
-                    if (instant) "کودک‌بان در پس‌زمینه وصل می‌ماند و پیام‌ها چند ثانیه‌ای می‌رسند. یک اعلان ثابت کوچک نشان داده می‌شود."
+                    if (instant) "کودک‌بان در پس‌زمینه وصل می‌ماند و پیام‌ها چند ثانیه‌ای می‌رسند."
                     else "خاموش: بررسی حدوداً هر ۱۵ دقیقه، با مصرف باتری کمتر.",
                     instant,
                 ) { on ->
@@ -273,6 +273,9 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
                     app.store.instant = on
                     if (on) LiveService.start(ctx) else LiveService.stop(ctx)
                 }
+                if (instant) SoftButton("پنهان کردن اعلان «اتصال همیشگی»", {
+                    ctx.startActivity(Notifier.hideLiveIntent(ctx))
+                }, Modifier.fillMaxWidth())
                 SoftButton(if (notifOk) "تنظیمات اعلان" else "روشن کردن اعلان‌ها", {
                     ctx.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -309,6 +312,58 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
                 }
                 updateNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+        }
+
+        KidAppUpdates(app, state)
+    }
+}
+
+/**
+ * ابرک on the children's phones: installed version per phone and, when a
+ * newer one is published, a button that tells that phone to update now.
+ */
+@Composable
+private fun KidAppUpdates(app: ParentApp, state: ParentState) {
+    val phones = state.overview?.children.orEmpty().flatMap { c -> c.devices.map { c to it } }
+    if (phones.isEmpty()) return
+    val actions = rememberActions()
+    var latest by remember { mutableStateOf<ir.abrak.core.UpdateRelease?>(null) }
+    var checked by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        latest = runCatching { app.updater.latest("ir.abrak.kid") }.getOrNull()
+        checked = true
+    }
+    CardBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("ابرک روی گوشی بچه‌ها", style = MaterialTheme.typography.titleLarge)
+            val next = latest
+            for ((child, dev) in phones) {
+                val installed = if (dev.appVersion > 0) "نسخه‌ی ${Fa.digits("0.1.${dev.appVersion}")}" else "نسخه‌ی نامشخص"
+                val behind = next != null && next.versionCode > dev.appVersion
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("گوشی ${child.name}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        installed + when {
+                            !checked -> ""
+                            next == null -> ""
+                            behind -> " · نسخه‌ی ${Fa.digits(next.versionName)} آماده است"
+                            else -> " · به‌روز است"
+                        },
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (behind) PrimaryButton(if (actions.busy) "در حال فرستادن…" else "به‌روزرسانی ابرک", {
+                        note = null
+                        actions.run {
+                            val r = app.call { it.updateDevice(dev.id) }
+                            note = if (r.online) "گوشی ${child.name} شروع به به‌روزرسانی کرد. چند دقیقه بعد نسخه‌ی تازه اینجا دیده می‌شود."
+                            else "گوشی ${child.name} الان وصل نیست؛ به محض اینکه به اینترنت وصل شود، خودش به‌روز می‌شود."
+                        }
+                    }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Violet)
+                }
+            }
+            if (checked && next == null) Text("فهرست نسخه‌ها دریافت نشد؛ کمی بعد دوباره سر بزنید.", style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText)
+            note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }

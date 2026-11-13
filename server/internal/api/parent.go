@@ -500,6 +500,30 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request, p mo
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// POST /api/v1/devices/{id}/update — ask the phone to update ابرک now: at
+// once over its event stream when connected, otherwise with its next heartbeat.
+func (s *Server) handleUpdateDevice(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	id := r.PathValue("id")
+	err := s.st.Update(func(st *model.State) error {
+		d := st.Devices[id]
+		if d == nil {
+			return errNotFound
+		}
+		if _, err := s.childOf(st, p, d.ChildID); err != nil {
+			return err
+		}
+		d.UpdateWanted = true
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	online := s.hub.DeviceOnline(id)
+	s.hub.PublishDevice(id, Event{Type: "update"})
+	writeJSON(w, http.StatusAccepted, map[string]any{"online": online})
+}
+
 // GET /api/v1/requests?status=pending|all
 func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	all := r.URL.Query().Get("status") == "all"

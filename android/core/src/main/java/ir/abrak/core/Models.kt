@@ -77,6 +77,8 @@ data class Policy(
     @SerialName("today_extra_min") val todayExtraMin: Int = 0,
     val rules: Rules = Rules(),
     @SerialName("server_time") val serverTime: Long = 0,
+    /** The parent turned down a time request on [date]: no more asking that day. */
+    @SerialName("requests_closed") val requestsClosed: Boolean = false,
 )
 
 // ---- parent API ----
@@ -93,6 +95,7 @@ data class DeviceSummary(
     val battery: Int = -1,
     @SerialName("permissions_ok") val permissionsOk: Boolean = true,
     @SerialName("app_version") val appVersion: Int = 0,
+    val labels: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -234,12 +237,22 @@ data class Heartbeat(
     @SerialName("device_time") val deviceTime: Long,
     @SerialName("app_version") val appVersion: Int,
     val mode: String,
+    /** Names for the packages in [apps] and [foreground]. */
+    val labels: Map<String, String> = emptyMap(),
 )
 
 @Serializable
 data class HeartbeatResponse(
     @SerialName("server_time") val serverTime: Long,
     @SerialName("policy_version") val policyVersion: Long,
+    /** A parent asked this phone to update ابرک now. */
+    val update: Boolean = false,
+)
+
+@Serializable
+data class DeviceUpdateReply(
+    /** The phone is connected and starts at once; otherwise on its next check-in. */
+    val online: Boolean = false,
 )
 
 @Serializable

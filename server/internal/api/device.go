@@ -84,16 +84,17 @@ func (s *Server) handlePolicy(w http.ResponseWriter, r *http.Request, d model.De
 }
 
 type heartbeat struct {
-	PolicyVersion int64          `json:"policy_version"`
-	Date          string         `json:"date"`
-	UsedMin       int            `json:"used_min"`
-	Apps          map[string]int `json:"apps"`
-	Foreground    string         `json:"foreground"`
-	Battery       int            `json:"battery"`
-	PermissionsOK bool           `json:"permissions_ok"`
-	DeviceTime    int64          `json:"device_time"` // unix ms
-	AppVersion    int            `json:"app_version"`
-	Mode          string         `json:"mode"`
+	PolicyVersion int64             `json:"policy_version"`
+	Date          string            `json:"date"`
+	UsedMin       int               `json:"used_min"`
+	Apps          map[string]int    `json:"apps"`
+	Foreground    string            `json:"foreground"`
+	Battery       int               `json:"battery"`
+	PermissionsOK bool              `json:"permissions_ok"`
+	DeviceTime    int64             `json:"device_time"` // unix ms
+	AppVersion    int               `json:"app_version"`
+	Mode          string            `json:"mode"`
+	Labels        map[string]string `json:"labels"`
 }
 
 // POST /api/v1/device/heartbeat — sent every minute while the screen is on
@@ -108,13 +109,13 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 		writeErr(w, http.StatusBadRequest, "date must be YYYY-MM-DD")
 		return
 	}
-	if len(hb.Apps) > 500 {
+	if len(hb.Apps) > 500 || len(hb.Labels) > 500 {
 		writeErr(w, http.StatusBadRequest, "too many apps")
 		return
 	}
 	var ver int64
 	var familyID string
-	var alerted bool
+	var alerted, update bool
 	now := s.cfg.Now()
 	err := s.st.Update(func(st *model.State) error {
 		dev := st.Devices[d.ID]
@@ -141,10 +142,6 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 			addAlert(st, now, c.ID, d.ID, "permissions_revoked", "یکی از دسترسی‌های لازم ابرک غیرفعال شده")
 			alerted = true
 		}
-		if dev.OfflineAlerted {
-			addAlert(st, now, c.ID, d.ID, "back_online", "گوشی دوباره وصل شد")
-			alerted = true
-		}
 
 		// Usage is only trusted for today or yesterday (late upload after midnight).
 		if hb.Date == today || hb.Date == yesterday {
@@ -167,6 +164,8 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 
 		dev.LastSeen = now
 		dev.OfflineAlerted = false
+		update = dev.UpdateWanted
+		dev.UpdateWanted = false
 		dev.AppliedVer = hb.PolicyVersion
 		if hb.Mode == "full" || hb.Mode == "light" {
 			dev.Mode = hb.Mode
@@ -175,6 +174,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 			Date: hb.Date, UsedMin: hb.UsedMin, Apps: hb.Apps,
 			Foreground: truncate(hb.Foreground, 120), Battery: clamp(hb.Battery, -1, 100),
 			PermissionsOK: hb.PermissionsOK, ClockSkewSec: skew, AppVersion: hb.AppVersion,
+			Labels: cleanLabels(hb.Labels),
 		}
 		ver = c.PolicyVer
 		return nil
@@ -190,7 +190,11 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 	s.hub.PublishFamily(familyID, Event{Type: ev, ChildID: d.ChildID})
 	// The phone also learns server time here; if policy_version is newer than
 	// what it has, it fetches /device/policy.
-	writeJSON(w, http.StatusOK, map[string]any{"server_time": now.UnixMilli(), "policy_version": ver})
+	resp := map[string]any{"server_time": now.UnixMilli(), "policy_version": ver}
+	if update {
+		resp["update"] = true
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // POST /api/v1/device/requests {minutes, reason} — "وقت بیشتر".
@@ -219,6 +223,9 @@ func (s *Server) handleDeviceRequest(w http.ResponseWriter, r *http.Request, d m
 			if x.ChildID == c.ID && x.Status == model.ReqPending {
 				return invalid("a request is already pending")
 			}
+		}
+		if s.deniedToday(st, c) {
+			return invalid("requests are closed for today")
 		}
 		q = model.TimeRequest{
 			ID: newID("req"), ChildID: c.ID, DeviceID: d.ID, Minutes: in.Minutes,
@@ -337,6 +344,16 @@ func pruneRequests(st *model.State) {
 			delete(st.Requests, id)
 		}
 	}
+}
+
+func cleanLabels(in map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range in {
+		if v = strings.TrimSpace(v); pkgRe.MatchString(k) && v != "" {
+			out[k] = truncate(v, 60)
+		}
+	}
+	return out
 }
 
 func truncate(s string, n int) string {

@@ -161,6 +161,8 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
 
     suspend fun pairing(id: String): PairingCode = post("/api/v1/children/$id/pairing", null, PairingCode.serializer())
     suspend fun deleteDevice(id: String) = send("DELETE", "/api/v1/devices/$id", null)
+    suspend fun updateDevice(id: String): DeviceUpdateReply =
+        post("/api/v1/devices/$id/update", null, DeviceUpdateReply.serializer())
     suspend fun approve(requestId: String, minutes: Int): TimeRequest =
         post("/api/v1/requests/$requestId/approve", obj("minutes" to minutes), TimeRequest.serializer())
 

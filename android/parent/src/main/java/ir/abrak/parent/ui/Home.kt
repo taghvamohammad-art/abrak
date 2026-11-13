@@ -118,7 +118,7 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
                 RequestCard(
                     q, names[q.childId] ?: "فرزند", actions.busy,
                     onApprove = { m -> actions.run("${Fa.duration(m)} به وقت امروز اضافه شد") { app.call { it.approve(q.id, m) }; app.refresh() } },
-                    onDeny = { actions.run("درخواست رد شد") { app.call { it.deny(q.id) }; app.refresh() } },
+                    onDeny = { actions.run("درخواست رد شد؛ تا فردا نمی‌تواند دوباره وقت بخواهد") { app.call { it.deny(q.id) }; app.refresh() } },
                 )
             }
         }
@@ -299,7 +299,7 @@ private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onClick
                 dev == null -> "گوشی وصل نشده"
                 !dev.online -> "آخرین ارتباط: ${Format.ago(dev.lastSeen)}"
                 dev.foreground.isBlank() -> "الان: صفحه خاموش"
-                else -> "الان: ${detail?.let { appLabels(it)[dev.foreground] } ?: dev.foreground.substringAfterLast('.')}"
+                else -> "الان: ${detail?.let { appLabels(it)[dev.foreground] } ?: dev.labels[dev.foreground] ?: dev.foreground.substringAfterLast('.')}"
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(14.dp), tint = tint.sub)

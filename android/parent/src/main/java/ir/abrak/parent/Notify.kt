@@ -77,6 +77,15 @@ object Notifier {
      * and alerts are already on screen, so only messages notify, and not for
      * the chat that is open.
      */
+    private val QUIET_ALERTS = setOf("offline", "back_online")
+
+    /** Settings page of the background-connection channel, to switch its notice off. */
+    fun hideLiveIntent(ctx: Context): Intent =
+        Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CH_LIVE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     suspend fun check(app: ParentApp) {
         val o = app.call { it.family() }
         val names = o.children.associate { it.id to it.name }
@@ -112,7 +121,8 @@ object Notifier {
         if (o.unackedAlerts > 0) {
             val open = app.call { it.alerts() }.filter { !it.acked }
             val seen = app.store.seenAlerts
-            val fresh = open.filter { it.id !in seen }
+            // A phone going quiet or coming back is not worth a notification.
+            val fresh = open.filter { it.id !in seen && it.type !in QUIET_ALERTS }
             if (!quiet) {
                 for (a in fresh.take(MAX_ALERTS)) {
                     val who = names[a.childId]?.let { " · $it" } ?: ""

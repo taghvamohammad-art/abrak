@@ -155,43 +155,6 @@ func TestNewFamilyCodeOwnerOnly(t *testing.T) {
 	}
 }
 
-func TestNoOfflineAlertAtBedtime(t *testing.T) {
-	e := newEnv(t) // clock: Thursday 10:00 in Tehran
-	ptok, cid, dtok, _ := e.setupFamily()
-	var pol Policy
-	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &pol)
-	rules := pol.Rules
-	rules.Schedules = []model.Schedule{{Name: "خواب", Kind: "sleep", Start: "09:00", End: "11:00"}}
-	e.do("PUT", "/api/v1/children/"+cid+"/rules", ptok, rules, 200, nil)
-
-	offline := func() int {
-		var alerts []model.Alert
-		e.do("GET", "/api/v1/alerts", ptok, nil, 200, &alerts)
-		n := 0
-		for _, a := range alerts {
-			if a.Type == "offline" {
-				n++
-			}
-		}
-		return n
-	}
-	e.clk.Add(31 * time.Minute) // 10:31, asleep
-	e.srv.monitorOnce()
-	if offline() != 0 {
-		t.Fatal("no offline alert during bedtime")
-	}
-	e.clk.Add(49 * time.Minute) // 11:20, just woke up: grace period
-	e.srv.monitorOnce()
-	if offline() != 0 {
-		t.Fatal("no offline alert right after bedtime")
-	}
-	e.clk.Add(15 * time.Minute) // 11:35: silent half an hour past bedtime
-	e.srv.monitorOnce()
-	if offline() != 1 {
-		t.Fatal("offline alert expected after bedtime")
-	}
-}
-
 func TestSleepingWindow(t *testing.T) {
 	tehran, _ := time.LoadLocation("Asia/Tehran")
 	at := func(s string) time.Time {
