@@ -114,7 +114,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 	}
 	var ver int64
 	var familyID string
-	var alerted bool
+	var alerted, update bool
 	now := s.cfg.Now()
 	err := s.st.Update(func(st *model.State) error {
 		dev := st.Devices[d.ID]
@@ -167,6 +167,8 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 
 		dev.LastSeen = now
 		dev.OfflineAlerted = false
+		update = dev.UpdateWanted
+		dev.UpdateWanted = false
 		dev.AppliedVer = hb.PolicyVersion
 		if hb.Mode == "full" || hb.Mode == "light" {
 			dev.Mode = hb.Mode
@@ -190,7 +192,11 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 	s.hub.PublishFamily(familyID, Event{Type: ev, ChildID: d.ChildID})
 	// The phone also learns server time here; if policy_version is newer than
 	// what it has, it fetches /device/policy.
-	writeJSON(w, http.StatusOK, map[string]any{"server_time": now.UnixMilli(), "policy_version": ver})
+	resp := map[string]any{"server_time": now.UnixMilli(), "policy_version": ver}
+	if update {
+		resp["update"] = true
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // POST /api/v1/device/requests {minutes, reason} — "وقت بیشتر".

@@ -186,6 +186,26 @@ class KidApp : Application() {
         heartbeat()
     }
 
+    private val updating = Mutex()
+
+    /**
+     * Looks for a newer ابرک and installs it (silently as device owner). Runs
+     * every few hours, and at once when a parent presses "update" in کودک‌بان.
+     */
+    suspend fun updateNow() {
+        if (!updating.tryLock()) return
+        try {
+            val rel = updater.check() ?: return
+            val dl = updater.download(rel)
+            Log.i("AbrakUpdate", "update ${rel.versionName}: ${dl.bytes} bytes (patch=${dl.viaPatch})")
+            kotlinx.coroutines.withContext(Dispatchers.IO) { updater.install(dl.file) }
+        } catch (e: Exception) {
+            Log.w("AbrakUpdate", "update: ${e.message}")
+        } finally {
+            updating.unlock()
+        }
+    }
+
     suspend fun heartbeat() {
         val api = api() ?: return
         val policy = store.policy ?: return
@@ -210,6 +230,7 @@ class KidApp : Application() {
             store.syncTime(r.serverTime)
             _state.value = _state.value.copy(online = true)
             if (r.policyVersion > policy.version) refreshPolicy(r.policyVersion)
+            if (r.update) scope.launch { updateNow() }
         } catch (e: ApiException) {
             if (e.code == 401) unpaired()
         } catch (e: Exception) {

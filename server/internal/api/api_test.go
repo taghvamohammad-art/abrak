@@ -377,3 +377,32 @@ func TestStorePersists(t *testing.T) {
 		return nil
 	})
 }
+
+func TestRemoteAppUpdate(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, dtok, did := e.setupFamily()
+	hb := func() map[string]any {
+		var out map[string]any
+		e.do("POST", "/api/v1/device/heartbeat", dtok, map[string]any{
+			"policy_version": 1, "date": e.clk.Now().Format("2006-01-02"), "used_min": 0,
+			"apps": map[string]int{}, "permissions_ok": true, "device_time": e.clk.Now().UnixMilli(),
+		}, 200, &out)
+		return out
+	}
+	if hb()["update"] != nil {
+		t.Fatal("update before any request")
+	}
+	var r map[string]any
+	e.do("POST", "/api/v1/devices/"+did+"/update", ptok, nil, 202, &r)
+	if r["online"] != false {
+		t.Fatalf("reply %v", r)
+	}
+	if hb()["update"] != true {
+		t.Fatal("heartbeat did not carry the update request")
+	}
+	if hb()["update"] != nil {
+		t.Fatal("update request delivered twice")
+	}
+	e.do("POST", "/api/v1/devices/"+did+"/update", "", nil, 401, nil)
+	e.do("POST", "/api/v1/devices/nope/update", ptok, nil, 404, nil)
+}

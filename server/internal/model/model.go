@@ -119,6 +119,8 @@ type Device struct {
 	AppliedVer     int64        `json:"applied_version"`
 	Status         DeviceStatus `json:"status"`
 	OfflineAlerted bool         `json:"offline_alerted"`
+	// A parent asked this phone to update ابرک; delivered with the next heartbeat.
+	UpdateWanted bool `json:"update_wanted,omitempty"`
 }
 
 // Invite lets another parent join an existing family (single use).

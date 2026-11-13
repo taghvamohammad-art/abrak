@@ -240,6 +240,14 @@ data class Heartbeat(
 data class HeartbeatResponse(
     @SerialName("server_time") val serverTime: Long,
     @SerialName("policy_version") val policyVersion: Long,
+    /** A parent asked this phone to update ابرک now. */
+    val update: Boolean = false,
+)
+
+@Serializable
+data class DeviceUpdateReply(
+    /** The phone is connected and starts at once; otherwise on its next check-in. */
+    val online: Boolean = false,
 )
 
 @Serializable

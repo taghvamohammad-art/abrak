@@ -34,7 +34,13 @@ class Updater(
     data class Download(val file: File, val release: UpdateRelease, val viaPatch: Boolean, val bytes: Long)
 
     /** Returns a newer release for this app, or null. */
-    suspend fun check(): UpdateRelease? = withContext(Dispatchers.IO) {
+    suspend fun check(): UpdateRelease? {
+        val rel = latest(context.packageName) ?: return null
+        return rel.takeIf { it.versionCode > currentVersionCode && it.minSdk <= Build.VERSION.SDK_INT }
+    }
+
+    /** The newest published release of [app] (this one or another, e.g. ابرک from کودک‌بان). */
+    suspend fun latest(app: String): UpdateRelease? = withContext(Dispatchers.IO) {
         if (keys.isEmpty()) return@withContext null
         val sources = buildList {
             server()?.let { s -> add(Http.pinned(s.pin) to s.url + "/updates/index.json") }
@@ -57,8 +63,7 @@ class Updater(
         }
         val ix = best ?: return@withContext null
         prefs.edit().putLong("issued_at", ix.issuedAt).apply()
-        val rel = ix.apps[context.packageName] ?: return@withContext null
-        rel.takeIf { it.versionCode > currentVersionCode && it.minSdk <= Build.VERSION.SDK_INT }
+        ix.apps[app]
     }
 
     /** Downloads the cheapest valid way. */

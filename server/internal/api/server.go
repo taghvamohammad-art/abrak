@@ -88,6 +88,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/children/{id}/pairing", s.parent(s.handleCreatePairing))
 	m.HandleFunc("GET /api/v1/children/{id}/usage", s.parent(s.handleUsage))
 	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
+	m.HandleFunc("POST /api/v1/devices/{id}/update", s.parent(s.handleUpdateDevice))
 	m.HandleFunc("GET /api/v1/requests", s.parent(s.handleListRequests))
 	m.HandleFunc("POST /api/v1/requests/{id}/approve", s.parent(s.handleDecide(true)))
 	m.HandleFunc("POST /api/v1/requests/{id}/deny", s.parent(s.handleDecide(false)))
