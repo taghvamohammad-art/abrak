@@ -60,7 +60,7 @@ jobs:
         with:
           name: apks-${{ github.run_number }}
           path: android/out/*.apk
-          retention-days: 2
+          retention-days: 30
 
   # In-app updates: publishes the APKs (with delta patches from older versions)
   # to abrak-config and signs updates/index.json. Runs for main and for manual
