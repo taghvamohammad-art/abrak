@@ -45,10 +45,18 @@ class AppCatalog(context: Context) {
     fun essentials(): Set<String> {
         val s = HashSet<String>()
         s += ctx.packageName
+        // A launcher or keyboard that is also an ordinary app in the drawer
+        // (the Google app ships "voice typing", for one) must not ride along
+        // as essential, or its whole app goes uncounted and unblocked.
+        val inDrawer = launchable().map { it.pkg }.toSet()
         @Suppress("DEPRECATION")
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
-            .forEach { s += it.activityInfo.packageName }
-        ctx.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList?.forEach { s += it.packageName }
+            .map { it.activityInfo.packageName }.filter { it !in inDrawer }.forEach { s += it }
+        val defaultIme = runCatching {
+            Settings.Secure.getString(ctx.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/')
+        }.getOrNull()
+        ctx.getSystemService(InputMethodManager::class.java)?.enabledInputMethodList
+            ?.map { it.packageName }?.filter { it == defaultIme || it !in inDrawer }?.forEach { s += it }
         runCatching { ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()?.let { s += it }
         runCatching { Telephony.Sms.getDefaultSmsPackage(ctx) }.getOrNull()?.let { s += it }
         s += listOf(
