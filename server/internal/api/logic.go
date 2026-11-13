@@ -84,16 +84,17 @@ type ParentInfo struct {
 }
 
 type DeviceSummary struct {
-	ID          string    `json:"id"`
-	Model       string    `json:"model"`
-	Mode        string    `json:"mode"`
-	Online      bool      `json:"online"`
-	LastSeen    time.Time `json:"last_seen"`
-	Applied     bool      `json:"policy_applied"`
-	Foreground  string    `json:"foreground,omitempty"`
-	Battery     int       `json:"battery"`
-	Permissions bool      `json:"permissions_ok"`
-	AppVersion  int       `json:"app_version"`
+	ID          string            `json:"id"`
+	Model       string            `json:"model"`
+	Mode        string            `json:"mode"`
+	Online      bool              `json:"online"`
+	LastSeen    time.Time         `json:"last_seen"`
+	Applied     bool              `json:"policy_applied"`
+	Foreground  string            `json:"foreground,omitempty"`
+	Battery     int               `json:"battery"`
+	Permissions bool              `json:"permissions_ok"`
+	AppVersion  int               `json:"app_version"`
+	Labels      map[string]string `json:"labels,omitempty"`
 }
 
 func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
@@ -130,6 +131,7 @@ func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
 			Battery:     d.Status.Battery,
 			Permissions: d.Status.PermissionsOK,
 			AppVersion:  d.Status.AppVersion,
+			Labels:      d.Status.Labels,
 		})
 	}
 	sort.Slice(sum.Devices, func(i, j int) bool { return sum.Devices[i].ID < sum.Devices[j].ID })

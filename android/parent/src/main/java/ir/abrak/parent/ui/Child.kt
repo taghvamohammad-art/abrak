@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
 
 /** Display names for packages: labels saved in rules, then what the phone reported. */
 fun appLabels(d: ChildDetail): Map<String, String> =
+    d.devices.fold(emptyMap<String, String>()) { m, dev -> m + dev.labels } +
     d.rules.apps.filter { it.label.isNotBlank() }.associate { it.pkg to it.label } +
         d.installed.filter { it.label.isNotBlank() }.associate { it.pkg to it.label }
 

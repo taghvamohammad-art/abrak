@@ -93,6 +93,7 @@ data class DeviceSummary(
     val battery: Int = -1,
     @SerialName("permissions_ok") val permissionsOk: Boolean = true,
     @SerialName("app_version") val appVersion: Int = 0,
+    val labels: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -234,6 +235,8 @@ data class Heartbeat(
     @SerialName("device_time") val deviceTime: Long,
     @SerialName("app_version") val appVersion: Int,
     val mode: String,
+    /** Names for the packages in [apps] and [foreground]. */
+    val labels: Map<String, String> = emptyMap(),
 )
 
 @Serializable

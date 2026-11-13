@@ -186,6 +186,18 @@ class KidApp : Application() {
         heartbeat()
     }
 
+    /** Names the parent can show; the home screen and ابرک get friendly ones. */
+    private fun labelsFor(pkgs: Collection<String>): Map<String, String> {
+        val homes = catalog.homePackages()
+        return pkgs.filter { it.isNotBlank() }.associateWith {
+            when (it) {
+                packageName -> "ابرک"
+                in homes -> "صفحه‌ی اصلی گوشی"
+                else -> catalog.label(it)
+            }
+        }
+    }
+
     private val updating = Mutex()
 
     /**
@@ -225,6 +237,7 @@ class KidApp : Application() {
                     deviceTime = System.currentTimeMillis(),
                     appVersion = versionCode(),
                     mode = if (admin.isOwner) "full" else "light",
+                    labels = labelsFor((usage?.minutes?.keys.orEmpty() - packageName) + listOfNotNull(usage?.foreground)),
                 ),
             )
             store.syncTime(r.serverTime)

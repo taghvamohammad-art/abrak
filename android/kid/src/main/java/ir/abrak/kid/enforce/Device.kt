@@ -70,6 +70,13 @@ class AppCatalog(context: Context) {
         return s
     }
 
+    /** Every app that can act as the home screen. */
+    fun homePackages(): Set<String> {
+        @Suppress("DEPRECATION")
+        return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .map { it.activityInfo.packageName }.toSet()
+    }
+
     /** Apps that offer a VpnService (ways around the internet filter). */
     fun vpnApps(): Set<String> {
         @Suppress("DEPRECATION")
