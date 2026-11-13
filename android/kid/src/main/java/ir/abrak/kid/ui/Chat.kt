@@ -116,7 +116,7 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
     val bubbleTheirs = when {
         light -> Palette.Grape
         kid -> Palette.SkyButton
-        else -> Palette.NightCard
+        else -> MaterialTheme.colorScheme.surface
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {

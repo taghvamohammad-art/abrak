@@ -76,6 +76,17 @@ object Palette {
     val GrapeSoft = Color(0xFFE6E0FF)
     val Ocean = Color(0xFF2F8CFF)
     val OceanSoft = Color(0xFFDDF0FF)
+
+    // Child app, teen look by day: aurora dusk with neon accents.
+    val AuroraTop = Color(0xFF1F1A5C)
+    val AuroraMid = Color(0xFF4B2296)
+    val AuroraBottom = Color(0xFFB0306E)
+    val AuroraSub = Color(0xFFD9D2FF)
+    val NeonCyan = Color(0xFF3DE0FF)
+    val NeonLime = Color(0xFFB6F36A)
+    val NeonPink = Color(0xFFFF6FB5)
+    val NeonOrange = Color(0xFFFFB347)
+    val NeonViolet = Color(0xFFA78BFF)
 }
 
 /**
@@ -108,8 +119,11 @@ private fun typography(f: FontFamily) = Typography(
     labelSmall = TextStyle(fontFamily = f, fontSize = 11.sp),
 )
 
-/** KID is the night look (lock, bedtime, kiosk); SUNNY is the kid's daytime home. */
-enum class AbrakLook { PARENT, TEEN, KID, SUNNY }
+/**
+ * KID and TEEN are the night looks (lock, bedtime, kiosk); SUNNY and AURORA
+ * are their daytime homes.
+ */
+enum class AbrakLook { PARENT, TEEN, KID, SUNNY, AURORA }
 
 @Composable
 fun AbrakTheme(look: AbrakLook = AbrakLook.PARENT, content: @Composable () -> Unit) {
@@ -131,6 +145,11 @@ fun AbrakTheme(look: AbrakLook = AbrakLook.PARENT, content: @Composable () -> Un
             primary = Palette.Sun, onPrimary = Palette.Sky, secondary = Palette.Moon,
             background = Palette.Sky, surface = Palette.SkyButton, onSurface = Color.White,
             onBackground = Color.White, onSurfaceVariant = Color(0xFFD5DBF5),
+        )
+        AbrakLook.AURORA -> darkColorScheme(
+            primary = Palette.NeonPink, onPrimary = Color.White, secondary = Palette.NeonCyan,
+            background = Palette.AuroraMid, surface = Color(0xFF3A2A86), onSurface = Color.White,
+            onBackground = Color.White, surfaceVariant = Color(0xFF2E2470), onSurfaceVariant = Palette.AuroraSub,
         )
         AbrakLook.SUNNY -> lightColorScheme(
             primary = Palette.Lemon, onPrimary = Palette.Navy, secondary = Palette.Candy,
