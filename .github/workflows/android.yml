@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
     paths: ["android/**", ".github/workflows/android.yml"]
-  pull_request:
-    paths: ["android/**"]
   workflow_dispatch:
 
 jobs:
@@ -62,7 +60,7 @@ jobs:
         with:
           name: apks-${{ github.run_number }}
           path: android/out/*.apk
-          retention-days: 30
+          retention-days: 2
 
   # In-app updates: publishes the APKs (with delta patches from older versions)
   # to abrak-config and signs updates/index.json. Runs for main and for manual
