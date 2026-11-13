@@ -481,7 +481,7 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
 
 /** Kid look: the daytime candy sky; teen look: the aurora dusk sky. */
 @Composable
-private fun Backdrop(sunny: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+internal fun Backdrop(sunny: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     val inner: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), content = content)
     }

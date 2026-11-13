@@ -73,7 +73,7 @@ class KioskActivity : ComponentActivity() {
                 // Bedtime looks the same for every age: the sleepy night sky.
                 AbrakTheme(AbrakLook.KID) { Bedtime(name, state.decision?.scheduleEnd, contacts) }
             } else {
-                AbrakTheme(if (kid) AbrakLook.KID else AbrakLook.TEEN) { Content(kid, name, contacts) }
+                Content(kid, contacts)
             }
         }
     }
@@ -143,36 +143,32 @@ class KioskActivity : ComponentActivity() {
         }
     }
 
-    @OptIn(ExperimentalFoundationApi::class)
+    /** Same cheerful home as the normal app, with the chat a tap away. */
     @Composable
-    private fun Content(kid: Boolean, name: String, contacts: List<ir.abrak.core.Contact>) {
+    private fun Content(kid: Boolean, contacts: List<ir.abrak.core.Contact>) {
         var askPin by remember { mutableStateOf(false) }
-        Column(
-            Modifier.fillMaxSize().background(if (kid) Palette.Sky else Palette.Night).safeDrawingPadding().imePadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (kid) Mascot(Modifier.size(88.dp, 64.dp), sleeping = true)
-                // Long press: the parent's way out on the phone itself (PIN).
-                Column(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { askPin = true })) {
-                    Text("گوشی قفله", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    Text(
-                        "${name.ifBlank { "عزیزم" }}، الان فقط می‌تونی با بابا و مامان حرف بزنی.",
-                        style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD5DBF5),
-                    )
-                }
+        var chatOpen by remember { mutableStateOf(false) }
+        var askTime by remember { mutableStateOf(false) }
+        val state by app.state.collectAsStateWithLifecycle()
+        val messages by app.messages.collectAsStateWithLifecycle()
+        AbrakTheme(if (kid) AbrakLook.SUNNY else AbrakLook.AURORA) {
+            Backdrop(kid) {
+                if (chatOpen) ChatScreen(kid, contacts) { chatOpen = false }
+                else SunnyHome(
+                    state, if (kid) HomeStyle.Sunny else HomeStyle.Aurora, state.decision, "گوشی قفل کامل است",
+                    unread = messages.count { it.from == "parent" && !it.read },
+                    onParentMode = { askPin = true }, onChat = { chatOpen = true }, onAskTime = { askTime = true },
+                )
             }
-            CallButtons(contacts, kid)
-            ChatPanel(Modifier.weight(1f), kid)
-        }
-        if (askPin) PinDialog(onDismiss = { askPin = false }) { ok ->
-            askPin = false
-            if (ok) {
-                // Lifted on this phone until the parent changes anything again.
-                app.store.fullLockBypass = app.store.policy?.version ?: -1
-                app.scope.launch { app.tick() }
+            if (askTime) RequestTimeDialog { askTime = false }
+            if (askPin) PinDialog(onDismiss = { askPin = false }) { ok ->
+                askPin = false
+                if (ok) {
+                    app.store.fullLockBypass = app.store.policy?.version ?: -1
+                    app.scope.launch { app.tick() }
+                }
             }
         }
     }
+
 }
