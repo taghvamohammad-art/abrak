@@ -50,7 +50,10 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
     private fun showKiosk(foreground: String?) {
         val am = ctx.getSystemService(ActivityManager::class.java)
         if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) return
-        if (foreground == ctx.packageName || foreground in Admin.CALL_PACKAGES) return
+        if (foreground in Admin.CALL_PACKAGES) return
+        // Our own home screen is not pinned; move to the (same-looking) kiosk
+        // so it gets pinned. Without device owner it cannot pin anyway.
+        if (foreground == ctx.packageName && !admin.canPin) return
         val now = System.currentTimeMillis()
         if (now - lastKioskShown < 3_000) return
         lastKioskShown = now
