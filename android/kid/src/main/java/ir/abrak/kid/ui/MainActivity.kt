@@ -98,8 +98,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_CHAT, false)) chatOpen = true
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
-            AbrakTheme(lookFor(state)) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding()) {
+            val sunny = lookFor(state) == AbrakLook.KID
+            AbrakTheme(if (sunny) AbrakLook.SUNNY else lookFor(state)) {
+                Backdrop(sunny) {
                     BackHandler(enabled = chatOpen) { chatOpen = false }
                     when {
                         !state.paired -> SetupScreen(state)
@@ -239,7 +240,14 @@ class MainActivity : ComponentActivity() {
         var parentMode by remember { mutableStateOf(false) }
 
         val sub = MaterialTheme.colorScheme.onSurfaceVariant
-        Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        val sunny = lookFor(state) == AbrakLook.KID
+        if (sunny) {
+            val messages by app.messages.collectAsStateWithLifecycle()
+            SunnyHome(
+                state, d, d?.let { statusLine(it) }, unread = messages.count { it.from == "parent" && !it.read },
+                onParentMode = { askPin = true }, onChat = { chatOpen = true }, onAskTime = { askTime = true },
+            )
+        } else Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Long press: parent mode (PIN).
                 Column(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { askPin = true }), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -537,4 +545,14 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
         },
         confirmButton = { TextButton(onDone) { Text("بستن") } },
     )
+}
+
+/** Kid look: the daytime candy sky; teen look: the plain dark background. */
+@Composable
+private fun Backdrop(sunny: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    val inner: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), content = content)
+    }
+    if (sunny) SunnySky(inner)
+    else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), content = inner)
 }

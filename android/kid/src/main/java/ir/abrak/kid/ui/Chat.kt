@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -101,9 +102,22 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
         }
     }
 
-    val bubbleMine = if (kid) Palette.Sun else Palette.Mint
-    val onMine = if (kid) Palette.Sky else Palette.Night
-    val bubbleTheirs = if (kid) Palette.SkyButton else Palette.NightCard
+    val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val bubbleMine = when {
+        light -> Palette.Lemon
+        kid -> Palette.Sun
+        else -> Palette.Mint
+    }
+    val onMine = when {
+        light -> Palette.Navy
+        kid -> Palette.Sky
+        else -> Palette.Night
+    }
+    val bubbleTheirs = when {
+        light -> Palette.Grape
+        kid -> Palette.SkyButton
+        else -> Palette.NightCard
+    }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +144,11 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
             OutlinedTextField(
                 text, { text = it.take(500) }, Modifier.weight(1f),
                 placeholder = { Text("پیام به بابا و مامان") }, maxLines = 3,
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = if (light) Color.White else Color.Transparent,
+                    unfocusedContainerColor = if (light) Color.White else Color.Transparent,
+                ),
             )
             Text(
                 if (sending) "…" else "بفرست", color = onMine, style = MaterialTheme.typography.labelLarge,

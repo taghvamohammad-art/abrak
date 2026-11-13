@@ -3,6 +3,7 @@ package ir.abrak.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -57,6 +58,24 @@ object Palette {
     val Sun = Color(0xFFFFD58A)
     val Cloud = Color(0xFFF4F1FF)
     val Blush = Color(0xFFFFB8C6)
+
+    // Child app, kid look by day: a bright candy sky.
+    val SunnyTop = Color(0xFF6EA8FF)
+    val SunnyMid = Color(0xFFA99BFF)
+    val SunnyBottom = Color(0xFFFFC6E0)
+    val Navy = Color(0xFF1E2A78)
+    val NavySub = Color(0xFF4E559A)
+    val Lemon = Color(0xFFFFC93C)
+    val Candy = Color(0xFFFF5C8A)
+    val CandySoft = Color(0xFFFFE3EC)
+    val Honey = Color(0xFFF5A300)
+    val HoneySoft = Color(0xFFFFF1C9)
+    val Aqua = Color(0xFF12B88A)
+    val AquaSoft = Color(0xFFD9F8EE)
+    val Grape = Color(0xFF7B5CFF)
+    val GrapeSoft = Color(0xFFE6E0FF)
+    val Ocean = Color(0xFF2F8CFF)
+    val OceanSoft = Color(0xFFDDF0FF)
 }
 
 /**
@@ -89,7 +108,8 @@ private fun typography(f: FontFamily) = Typography(
     labelSmall = TextStyle(fontFamily = f, fontSize = 11.sp),
 )
 
-enum class AbrakLook { PARENT, TEEN, KID }
+/** KID is the night look (lock, bedtime, kiosk); SUNNY is the kid's daytime home. */
+enum class AbrakLook { PARENT, TEEN, KID, SUNNY }
 
 @Composable
 fun AbrakTheme(look: AbrakLook = AbrakLook.PARENT, content: @Composable () -> Unit) {
@@ -112,8 +132,18 @@ fun AbrakTheme(look: AbrakLook = AbrakLook.PARENT, content: @Composable () -> Un
             background = Palette.Sky, surface = Palette.SkyButton, onSurface = Color.White,
             onBackground = Color.White, onSurfaceVariant = Color(0xFFD5DBF5),
         )
+        AbrakLook.SUNNY -> lightColorScheme(
+            primary = Palette.Lemon, onPrimary = Palette.Navy, secondary = Palette.Candy,
+            background = Color(0xFFEEF3FF), surface = Color.White, onSurface = Palette.Navy,
+            onBackground = Palette.Navy, surfaceVariant = Color(0xFFF1EEFF), onSurfaceVariant = Palette.NavySub,
+            error = Color(0xFFD32F4F),
+        )
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        MaterialTheme(colorScheme = scheme, typography = typography(family), content = content)
+        MaterialTheme(colorScheme = scheme, typography = typography(family)) {
+            // Text outside a Surface would otherwise default to black, which
+            // vanished on the dark looks (e.g. the time in the ring).
+            CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+        }
     }
 }
