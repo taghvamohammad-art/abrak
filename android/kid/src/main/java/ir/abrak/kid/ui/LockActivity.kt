@@ -68,13 +68,25 @@ class LockActivity : ComponentActivity() {
                 if (d != null && d.lockReason == null && d.blocked.isEmpty()) finish()
             }
             val look = MainActivity.lookFor(state)
-            // Apps that still open (phone, school apps…), for the quick buttons.
+            // Apps that still open (school apps…), for the quick buttons. The
+            // phone app has its own button already, so dialers are left out.
+            val dialers = remember {
+                @Suppress("DEPRECATION")
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_DIAL), 0).map { it.activityInfo.packageName }.toSet()
+            }
             val free = state.policy?.rules?.apps.orEmpty()
-                .filter { it.mode == AppMode.ALWAYS && it.pkg in state.appLabels }
+                .filter { it.mode == AppMode.ALWAYS && it.pkg in state.appLabels && it.pkg !in dialers }
                 .map { it.pkg to (state.appLabels[it.pkg] ?: it.label) }
-                .take(1)
-            AbrakTheme(if (look == AbrakLook.KID) AbrakLook.KID else AbrakLook.TEEN) {
-                LockContent(reason, look == AbrakLook.KID, state.policy?.childName.orEmpty(), free)
+                .distinctBy { it.second }
+                .take(2)
+            val kid = look == AbrakLook.KID
+            if (reason == LockReason.SLEEP) {
+                AbrakTheme(AbrakLook.KID) { LockContent(reason, kid, state.policy?.childName.orEmpty(), free) }
+            } else {
+                // Daytime: the same cheerful sky as the home screen, not the night one.
+                AbrakTheme(if (kid) AbrakLook.SUNNY else AbrakLook.AURORA) {
+                    Backdrop(kid) { DayLock(reason, kid, state.policy?.childName.orEmpty(), free) }
+                }
             }
         }
     }
@@ -157,17 +169,96 @@ class LockActivity : ComponentActivity() {
         if (asking) RequestTimeDialog { asking = false }
     }
 
+    /** Time up, a schedule, a lock or a blocked app, by day. */
     @Composable
-    private fun QuickButton(label: String, bg: Color, icon: Int? = null, letter: String? = null, onClick: () -> Unit) {
+    private fun DayLock(reason: LockReason?, kid: Boolean, name: String, free: List<Pair<String, String>>) {
+        var asking by remember { mutableStateOf(false) }
+        val style = if (kid) HomeStyle.Sunny else HomeStyle.Aurora
+        val who = name.ifBlank { "عزیزم" }
+        val (title, body) = when (reason) {
+            LockReason.TIME_UP -> "وقتت تموم شد!" to
+                if (kid) "$who، وقت بازی امروز تموم شد. فردا دوباره کلی وقت داری! اگه کار مهمی داری، از بابا و مامان وقت بخواه."
+                else "وقت امروزت تموم شد. اگه کار مهمی داری، از بابا و مامان وقت بخواه."
+            LockReason.SCHEDULE -> "وقت استراحته" to "الان زمان استراحته. تلفن و برنامه‌های همیشه‌مجاز باز هستند."
+            LockReason.FULL, LockReason.LOCKED -> "گوشی فعلاً قفله" to "بابا یا مامان گوشی رو موقتاً قفل کرده‌اند."
+            else -> "این برنامه الان باز نمی‌شه" to "این برنامه برای $who محدود شده. اگه لازمش داری، وقت بخواه."
+        }
+        Column(
+            Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.weight(0.8f))
+            if (style.mascot) Mascot(sleeping = false)
+            Spacer(Modifier.height(18.dp))
+            Text(
+                title, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, lineHeight = 44.sp),
+                color = style.text, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                body, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp), color = style.sub,
+                textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 300.dp),
+            )
+            Spacer(Modifier.weight(1f))
+
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)) {
+                    QuickButton("تلفن", style.chatBg, icon = R.drawable.ic_call, tint = style.chatIcon, text = style.text) {
+                        startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    QuickButton("بابا و مامان", style.chatBg, icon = R.drawable.ic_chat, tint = style.chatIcon, text = style.text) {
+                        startActivity(
+                            Intent(this@LockActivity, MainActivity::class.java).putExtra(MainActivity.EXTRA_CHAT, true)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        )
+                        finish()
+                    }
+                    for ((pkg, label) in free) {
+                        QuickButton(label, style.chatBg, letter = label.trim().take(1), tint = style.chatIcon, text = style.text) {
+                            packageManager.getLaunchIntentForPackage(pkg)?.let {
+                                startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                finish()
+                            }
+                        }
+                    }
+                }
+                if (reason != LockReason.LOCKED && !reason.pinsPhone) {
+                    Row(
+                        Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(20.dp)).background(style.ask).clickable { asking = true },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_timer), null, Modifier.size(22.dp), tint = style.askText)
+                        Text("از بابا و مامان وقت بخواه", color = style.askText, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(16.dp))
+                        .border(1.5.dp, style.text.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                        .clickable { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(18.dp), tint = Palette.Candy)
+                    Text("اضطراری", color = style.text, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+        if (asking) RequestTimeDialog { asking = false }
+    }
+
+    @Composable
+    private fun QuickButton(
+        label: String, bg: Color, icon: Int? = null, letter: String? = null,
+        tint: Color = Color.White, text: Color = Color(0xFFD5DBF5), onClick: () -> Unit,
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(
                 Modifier.size(56.dp).clip(RoundedCornerShape(20.dp)).background(bg).clickable(onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                if (icon != null) Icon(painterResource(icon), label, Modifier.size(24.dp), tint = Color.White)
-                else Text(letter.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                if (icon != null) Icon(painterResource(icon), label, Modifier.size(24.dp), tint = tint)
+                else Text(letter.orEmpty(), color = tint, style = MaterialTheme.typography.titleLarge)
             }
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = Color(0xFFD5DBF5), maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = text, maxLines = 1)
         }
     }
 
