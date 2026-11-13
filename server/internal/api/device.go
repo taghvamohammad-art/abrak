@@ -141,10 +141,6 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 			addAlert(st, now, c.ID, d.ID, "permissions_revoked", "یکی از دسترسی‌های لازم ابرک غیرفعال شده")
 			alerted = true
 		}
-		if dev.OfflineAlerted {
-			addAlert(st, now, c.ID, d.ID, "back_online", "گوشی دوباره وصل شد")
-			alerted = true
-		}
 
 		// Usage is only trusted for today or yesterday (late upload after midnight).
 		if hb.Date == today || hb.Date == yesterday {

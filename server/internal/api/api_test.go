@@ -285,21 +285,25 @@ func TestClockSkewAndPermissionAlerts(t *testing.T) {
 	}
 }
 
-func TestOfflineAlert(t *testing.T) {
+// A phone going quiet (or coming back) is not an alert.
+func TestNoOfflineAlerts(t *testing.T) {
 	e := newEnv(t)
-	ptok, _, _, _ := e.setupFamily()
-	e.clk.Add(31 * time.Minute)
+	ptok, _, dtok, _ := e.setupFamily()
+	e.clk.Add(3 * time.Hour)
 	e.srv.monitorOnce()
-	e.srv.monitorOnce() // only once
+	e.do("POST", "/api/v1/device/heartbeat", dtok, map[string]any{
+		"policy_version": 1, "date": e.clk.Now().Format("2006-01-02"), "used_min": 0,
+		"apps": map[string]int{}, "permissions_ok": true, "device_time": e.clk.Now().UnixMilli(),
+	}, 200, nil)
 	var alerts []model.Alert
 	e.do("GET", "/api/v1/alerts", ptok, nil, 200, &alerts)
 	n := 0
 	for _, a := range alerts {
-		if a.Type == "offline" {
+		if a.Type == "offline" || a.Type == "back_online" {
 			n++
 		}
 	}
-	if n != 1 {
+	if n != 0 {
 		t.Fatalf("offline alerts %d", n)
 	}
 }

@@ -23,13 +23,15 @@ class LiveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // Android insists on a notification while the connection stays open in
+        // the background. Tapping it opens this channel's settings so the parent
+        // can switch it off; the service and instant messages keep working.
+        val hide = PendingIntent.getActivity(this, 0, Notifier.hideLiveIntent(this), PendingIntent.FLAG_IMMUTABLE)
         val n = Notification.Builder(this, Notifier.CH_LIVE)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText("پیام‌ها و هشدارها فوری می‌رسند")
-            .setContentIntent(open)
-            .setOngoing(true)
+            .setContentTitle("برای پنهان کردن این اعلان، رویش بزنید")
+            .setContentText("و «نمایش اعلان» را خاموش کنید؛ پیام‌ها باز هم فوری می‌رسند.")
+            .setContentIntent(hide)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)

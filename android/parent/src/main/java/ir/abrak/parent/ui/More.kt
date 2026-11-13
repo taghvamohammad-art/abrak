@@ -265,7 +265,7 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
                 var instant by remember { mutableStateOf(app.store.instant) }
                 SwitchRow(
                     "اعلان فوری",
-                    if (instant) "کودک‌بان در پس‌زمینه وصل می‌ماند و پیام‌ها چند ثانیه‌ای می‌رسند. یک اعلان ثابت کوچک نشان داده می‌شود."
+                    if (instant) "کودک‌بان در پس‌زمینه وصل می‌ماند و پیام‌ها چند ثانیه‌ای می‌رسند."
                     else "خاموش: بررسی حدوداً هر ۱۵ دقیقه، با مصرف باتری کمتر.",
                     instant,
                 ) { on ->
@@ -273,6 +273,9 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
                     app.store.instant = on
                     if (on) LiveService.start(ctx) else LiveService.stop(ctx)
                 }
+                if (instant) SoftButton("پنهان کردن اعلان «اتصال همیشگی»", {
+                    ctx.startActivity(Notifier.hideLiveIntent(ctx))
+                }, Modifier.fillMaxWidth())
                 SoftButton(if (notifOk) "تنظیمات اعلان" else "روشن کردن اعلان‌ها", {
                     ctx.startActivity(
                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
