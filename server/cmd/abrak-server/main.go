@@ -23,17 +23,22 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 	_ "time/tzdata" // the scratch container has no zoneinfo
 
 	"github.com/taghvamohammad-art/abrak/server/internal/api"
+	"github.com/taghvamohammad-art/abrak/server/internal/selfupdate"
 	"github.com/taghvamohammad-art/abrak/server/internal/signed"
 	"github.com/taghvamohammad-art/abrak/server/internal/store"
 	"github.com/taghvamohammad-art/abrak/server/internal/updates"
 )
 
-var version = "dev"
+var (
+	version     = "dev"
+	versionCode = "0" // CI run number; compared with the update index
+)
 
 func env(k, def string) string {
 	if v := os.Getenv(k); v != "" {
@@ -45,6 +50,9 @@ func env(k, def string) string {
 func main() {
 	log.SetFlags(log.LstdFlags | log.LUTC)
 	data := env("ABRAK_DATA", "/data")
+	myCode, _ := strconv.Atoi(versionCode)
+	// A newer server installed from the app replaces this process here.
+	selfupdate.Boot(data, myCode)
 	st, err := store.Open(filepath.Join(data, "state.json"))
 	if err != nil {
 		log.Fatalf("open store: %v", err)
@@ -69,7 +77,10 @@ func main() {
 		log.Printf("update mirror disabled (ABRAK_UPDATE_PUBKEY not set)")
 	}
 
-	srv := api.New(api.Config{DefaultTimezone: env("ABRAK_TIMEZONE", "Asia/Tehran"), OfflineAfter: offline}, st, mirror)
+	srv := api.New(api.Config{
+		DefaultTimezone: env("ABRAK_TIMEZONE", "Asia/Tehran"), OfflineAfter: offline,
+		VersionName: version, VersionCode: myCode, DataDir: data,
+	}, st, mirror)
 	code, err := srv.EnsureSetupCode()
 	if err != nil {
 		log.Fatalf("setup code: %v", err)
@@ -104,6 +115,11 @@ func main() {
 	}()
 
 	log.Printf("abrak-server %s listening on %s", version, hs.Addr)
+	go func() {
+		// Still running after a minute: this binary works.
+		time.Sleep(time.Minute)
+		selfupdate.Confirm(data)
+	}()
 	if os.Getenv("ABRAK_INSECURE_HTTP") == "1" {
 		log.Printf("WARNING: plain HTTP, for local testing only")
 		err = hs.ListenAndServe()

@@ -118,6 +118,13 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
         post("/api/v1/family/invite", obj("new_family" to newFamily), InviteCode.serializer())
 
     suspend fun deleteParent(id: String) = send("DELETE", "/api/v1/parents/$id", null)
+
+    /** Server owner only. [check] syncs the update index on the server first. */
+    suspend fun serverVersion(check: Boolean = false): ServerVersion =
+        get("/api/v1/server/version" + if (check) "?check=1" else "", ServerVersion.serializer())
+
+    /** Server owner only: installs the newer server and restarts it (a short disconnect follows). */
+    suspend fun updateServer() = send("POST", "/api/v1/server/update", null)
     suspend fun createChild(name: String, birthYear: Int, dailyLimitMin: Int): ChildSummary =
         post("/api/v1/children", obj("name" to name, "birth_year" to birthYear, "daily_limit_min" to dailyLimitMin), ChildSummary.serializer())
 

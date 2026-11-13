@@ -27,7 +27,13 @@ import (
 type Config struct {
 	DefaultTimezone string
 	OfflineAfter    time.Duration // alert when a device is silent this long
-	Now             func() time.Time
+	// This build, for the owner's "update server" screen.
+	VersionName string
+	VersionCode int
+	// DataDir holds the self-update binary (internal/selfupdate); empty
+	// disables updating the server from the app.
+	DataDir string
+	Now     func() time.Time
 }
 
 type Server struct {
@@ -64,6 +70,8 @@ func (s *Server) routes() {
 	// Parent app.
 	m.HandleFunc("POST /api/v1/parent/register", s.handleParentRegister)
 	m.HandleFunc("GET /api/v1/family", s.parent(s.handleFamily))
+	m.HandleFunc("GET /api/v1/server/version", s.parent(s.handleServerVersion))
+	m.HandleFunc("POST /api/v1/server/update", s.parent(s.handleServerUpdate))
 	m.HandleFunc("POST /api/v1/family/invite", s.parent(s.handleCreateInvite))
 	m.HandleFunc("DELETE /api/v1/parents/{id}", s.parent(s.handleDeleteParent))
 	m.HandleFunc("POST /api/v1/children", s.parent(s.handleCreateChild))
