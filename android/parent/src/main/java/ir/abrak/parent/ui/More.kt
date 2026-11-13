@@ -419,8 +419,9 @@ private fun ServerCard(app: ParentApp) {
                     style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText,
                 )
                 v.available != null -> {
+                    val next = v.available!!
                     Text(
-                        "نسخه‌ی ${Fa.digits(v.available.versionName)} آماده است." + if (v.available.notes.isBlank()) "" else "\n${v.available.notes}",
+                        "نسخه‌ی ${Fa.digits(next.versionName)} آماده است." + if (next.notes.isBlank()) "" else "\n${next.notes}",
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     PrimaryButton(
