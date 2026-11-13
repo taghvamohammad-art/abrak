@@ -98,9 +98,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_CHAT, false)) chatOpen = true
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
-            val sunny = lookFor(state) == AbrakLook.KID
-            AbrakTheme(if (sunny) AbrakLook.SUNNY else lookFor(state)) {
-                Backdrop(sunny) {
+            val kid = lookFor(state) == AbrakLook.KID
+            AbrakTheme(if (kid) AbrakLook.SUNNY else AbrakLook.AURORA) {
+                Backdrop(kid) {
                     BackHandler(enabled = chatOpen) { chatOpen = false }
                     when {
                         !state.paired -> SetupScreen(state)
@@ -239,80 +239,12 @@ class MainActivity : ComponentActivity() {
         var askPin by remember { mutableStateOf(false) }
         var parentMode by remember { mutableStateOf(false) }
 
-        val sub = MaterialTheme.colorScheme.onSurfaceVariant
-        val sunny = lookFor(state) == AbrakLook.KID
-        if (sunny) {
-            val messages by app.messages.collectAsStateWithLifecycle()
-            SunnyHome(
-                state, d, d?.let { statusLine(it) }, unread = messages.count { it.from == "parent" && !it.read },
-                onParentMode = { askPin = true }, onChat = { chatOpen = true }, onAskTime = { askTime = true },
-            )
-        } else Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Long press: parent mode (PIN).
-                Column(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = { askPin = true }), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("سلام ${policy?.childName.orEmpty()}", style = MaterialTheme.typography.bodyMedium, color = sub)
-                    Text("امروزت این‌شکلیه", style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp))
-                }
-                Row(
-                    Modifier.clip(RoundedCornerShape(99.dp)).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(99.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (state.online) Palette.Mint else sub))
-                    Text(if (state.online) "متصل" else "آفلاین", style = MaterialTheme.typography.labelSmall, color = sub)
-                }
-            }
-
-            if (d != null) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TimeRing(d.remainingMin, d.limitMin, size = 250.dp, stroke = 14.dp, locked = d.lockReason != null, dark = true, dotted = true) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(Fa.clock(d.remainingMin), style = MaterialTheme.typography.displayLarge.copy(fontSize = 56.sp, lineHeight = 62.sp))
-                            Text("ساعت مونده", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp), color = sub)
-                        }
-                    }
-                    Text(statusLine(d), style = MaterialTheme.typography.bodyMedium, color = sub, textAlign = TextAlign.Center)
-                }
-
-                AppCards(state, d)
-            }
-            Spacer(Modifier.weight(1f))
-
-            val messages by app.messages.collectAsStateWithLifecycle()
-            val unread = messages.count { it.from == "parent" && !it.read }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)).clickable { chatOpen = true },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
-                    Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onBackground)
-                    Text("پیام به بابا و مامان", style = MaterialTheme.typography.labelLarge)
-                    if (unread > 0) {
-                        Text(
-                            Fa.num(unread), color = Color.White, style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.clip(CircleShape).background(Palette.Orange).padding(horizontal = 7.dp, vertical = 1.dp),
-                        )
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.primary)
-                        .clickable { askTime = true },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                ) {
-                    Icon(painterResource(R.drawable.ic_timer), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                    Text(
-                        "درخواست وقت بیشتر", color = MaterialTheme.colorScheme.onPrimary,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold),
-                    )
-                }
-                Text(
-                    "درخواست برای بابا و مامان فرستاده می‌شه", style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                    color = sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        val messages by app.messages.collectAsStateWithLifecycle()
+        SunnyHome(
+            state, if (lookFor(state) == AbrakLook.KID) HomeStyle.Sunny else HomeStyle.Aurora,
+            d, d?.let { statusLine(it) }, unread = messages.count { it.from == "parent" && !it.read },
+            onParentMode = { askPin = true }, onChat = { chatOpen = true }, onAskTime = { askTime = true },
+        )
 
         if (askTime) RequestTimeDialog { askTime = false }
         if (askPin) PinDialog(onDismiss = { askPin = false }) { ok -> askPin = false; parentMode = ok }
@@ -547,12 +479,11 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
     )
 }
 
-/** Kid look: the daytime candy sky; teen look: the plain dark background. */
+/** Kid look: the daytime candy sky; teen look: the aurora dusk sky. */
 @Composable
 private fun Backdrop(sunny: Boolean, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     val inner: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), content = content)
     }
-    if (sunny) SunnySky(inner)
-    else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), content = inner)
+    if (sunny) SunnySky(inner) else AuroraSky(inner)
 }

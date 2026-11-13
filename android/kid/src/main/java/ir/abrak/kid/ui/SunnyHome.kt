@@ -62,6 +62,59 @@ import ir.abrak.ui.Palette
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** Colours of the daytime home: [Sunny] for young kids, [Aurora] for older ones. */
+data class HomeStyle(
+    val text: Color,
+    val sub: Color,
+    val pill: Color,
+    val disc: Color,
+    val track: Color,
+    val ring: List<Color>,
+    val ringLow: List<Color>,
+    /** (card background, accent) per app; always-allowed apps use [free]. */
+    val cards: List<Pair<Color, Color>>,
+    val free: Pair<Color, Color>,
+    val cardText: Color,
+    val barTrack: Color,
+    val chatBg: Color,
+    val chatText: Color,
+    val chatIcon: Color,
+    val ask: Brush,
+    val askText: Color,
+    val askGlow: Color,
+    val mascot: Boolean,
+    val greeting: String,
+) {
+    companion object {
+        val Sunny = HomeStyle(
+            text = Palette.Navy, sub = Palette.NavySub, pill = Color.White.copy(alpha = 0.75f),
+            disc = Color.White.copy(alpha = 0.92f), track = Palette.GrapeSoft,
+            ring = listOf(Palette.Aqua, Palette.Ocean, Palette.Grape, Palette.Candy, Palette.Lemon, Palette.Aqua),
+            ringLow = listOf(Palette.Candy, Palette.Honey, Palette.Lemon, Palette.Candy),
+            cards = listOf(
+                Palette.CandySoft to Palette.Candy, Palette.HoneySoft to Palette.Honey,
+                Palette.GrapeSoft to Palette.Grape, Palette.OceanSoft to Palette.Ocean,
+            ),
+            free = Palette.AquaSoft to Palette.Aqua, cardText = Palette.Navy, barTrack = Color.White,
+            chatBg = Color.White, chatText = Palette.Navy, chatIcon = Palette.Grape,
+            ask = Brush.horizontalGradient(listOf(Color(0xFFFFD866), Palette.Lemon)), askText = Palette.Navy, askGlow = Palette.Honey,
+            mascot = true, greeting = "امروزت این‌شکلیه",
+        )
+        private val glass = Color.White.copy(alpha = 0.12f)
+        val Aurora = HomeStyle(
+            text = Color.White, sub = Palette.AuroraSub, pill = Color.White.copy(alpha = 0.14f),
+            disc = Color.White.copy(alpha = 0.10f), track = Color.White.copy(alpha = 0.14f),
+            ring = listOf(Palette.NeonCyan, Palette.NeonViolet, Palette.NeonPink, Palette.NeonOrange, Palette.NeonLime, Palette.NeonCyan),
+            ringLow = listOf(Palette.NeonPink, Palette.NeonOrange, Palette.NeonPink),
+            cards = listOf(glass to Palette.NeonPink, glass to Palette.NeonCyan, glass to Palette.NeonOrange, glass to Palette.NeonViolet),
+            free = glass to Palette.NeonLime, cardText = Color.White, barTrack = Color.White.copy(alpha = 0.16f),
+            chatBg = Color.White.copy(alpha = 0.14f), chatText = Color.White, chatIcon = Palette.NeonCyan,
+            ask = Brush.horizontalGradient(listOf(Palette.NeonPink, Palette.NeonOrange)), askText = Color.White, askGlow = Palette.NeonPink,
+            mascot = false, greeting = "امروزت",
+        )
+    }
+}
+
 /**
  * The kid's daytime home: a candy-coloured sky with a smiling sun and
  * drifting clouds, a rainbow time ring, one colour per app, and big friendly
@@ -71,6 +124,7 @@ import kotlin.math.sin
 @Composable
 fun SunnyHome(
     state: KidState,
+    style: HomeStyle,
     d: Decision?,
     status: String?,
     unread: Int,
@@ -86,44 +140,44 @@ fun SunnyHome(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Long press: parent mode (PIN).
                 Column(Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = onParentMode)) {
-                    Text("سلام ${state.policy?.childName.orEmpty()}!", style = MaterialTheme.typography.bodyLarge, color = Palette.Navy)
-                    Text("امروزت این‌شکلیه", style = MaterialTheme.typography.headlineMedium.copy(fontSize = 25.sp), color = Palette.Navy)
+                    Text("سلام ${state.policy?.childName.orEmpty()}!", style = MaterialTheme.typography.bodyLarge, color = style.sub)
+                    Text(style.greeting, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 25.sp), color = style.text)
                     Spacer(Modifier.height(6.dp))
                     Row(
-                        Modifier.clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = 0.75f)).padding(horizontal = 10.dp, vertical = 4.dp),
+                        Modifier.clip(RoundedCornerShape(99.dp)).background(style.pill).padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (state.online) Palette.Aqua else Palette.NavySub))
-                        Text(if (state.online) "وصلی به بابا و مامان" else "اینترنت نیست", style = MaterialTheme.typography.labelSmall, color = Palette.Navy)
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (state.online) style.free.second else style.sub))
+                        Text(if (state.online) "وصلی به بابا و مامان" else "اینترنت نیست", style = MaterialTheme.typography.labelSmall, color = style.text)
                     }
                 }
-                Bobbing { Mascot(Modifier.size(112.dp, 82.dp), sleeping = false) }
+                if (style.mascot) Bobbing { Mascot(Modifier.size(112.dp, 82.dp), sleeping = false) }
             }
 
             if (d != null) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    RainbowRing(d.remainingMin, d.limitMin, locked = d.lockReason != null)
+                    RainbowRing(d.remainingMin, d.limitMin, locked = d.lockReason != null, style)
                     if (status != null) {
                         Text(
-                            status, style = MaterialTheme.typography.labelLarge, color = Palette.Navy, textAlign = TextAlign.Center,
-                            modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(Color.White.copy(alpha = 0.8f))
+                            status, style = MaterialTheme.typography.labelLarge, color = style.text, textAlign = TextAlign.Center,
+                            modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(style.pill)
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                 }
-                CandyApps(state, d)
+                CandyApps(state, d, style)
             }
         }
 
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.fillMaxWidth().height(52.dp).shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
-                    .background(Color.White).clickable(onClick = onChat),
+                Modifier.fillMaxWidth().height(52.dp).then(if (style.mascot) Modifier.shadow(4.dp, RoundedCornerShape(20.dp)) else Modifier)
+                    .clip(RoundedCornerShape(20.dp)).background(style.chatBg).clickable(onClick = onChat),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
-                Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(22.dp), tint = Palette.Grape)
-                Text("پیام به بابا و مامان", style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), color = Palette.Navy)
+                Icon(painterResource(R.drawable.ic_chat), null, Modifier.size(22.dp), tint = style.chatIcon)
+                Text("پیام به بابا و مامان", style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), color = style.chatText)
                 if (unread > 0) {
                     Text(
                         Fa.num(unread), color = Color.White, style = MaterialTheme.typography.labelMedium,
@@ -132,17 +186,17 @@ fun SunnyHome(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().height(60.dp).shadow(8.dp, RoundedCornerShape(22.dp), spotColor = Palette.Honey)
-                    .clip(RoundedCornerShape(22.dp)).background(Brush.horizontalGradient(listOf(Color(0xFFFFD866), Palette.Lemon)))
+                Modifier.fillMaxWidth().height(60.dp).shadow(8.dp, RoundedCornerShape(22.dp), spotColor = style.askGlow)
+                    .clip(RoundedCornerShape(22.dp)).background(style.ask)
                     .clickable(onClick = onAskTime),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             ) {
-                Icon(painterResource(R.drawable.ic_timer), null, Modifier.size(24.dp), tint = Palette.Navy)
-                Text("وقت بیشتر می‌خوام", color = Palette.Navy, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold))
+                Icon(painterResource(R.drawable.ic_timer), null, Modifier.size(24.dp), tint = style.askText)
+                Text("وقت بیشتر می‌خوام", color = style.askText, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold))
             }
             Text(
                 "درخواستت برای بابا و مامان فرستاده می‌شه", style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                color = Palette.Navy.copy(alpha = 0.7f), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+                color = style.sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -201,6 +255,32 @@ fun SunnySky(content: @Composable BoxScope.() -> Unit) {
     }
 }
 
+/** Teen daytime sky: dusk gradient with slow drifting coloured lights and a few stars. */
+@Composable
+fun AuroraSky(content: @Composable BoxScope.() -> Unit) {
+    val t = rememberInfiniteTransition(label = "aurora")
+    val a by t.animateFloat(0f, 1f, infiniteRepeatable(tween(14_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a")
+    val b by t.animateFloat(0f, 1f, infiniteRepeatable(tween(19_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b")
+    val twinkle by t.animateFloat(0.3f, 1f, infiniteRepeatable(tween(1_800), RepeatMode.Reverse), label = "tw")
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Palette.AuroraTop, Palette.AuroraMid, Palette.AuroraBottom)))) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            fun glow(c: Color, x: Float, y: Float, r: Float) =
+                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = 0.45f), Color.Transparent), Offset(x, y), r), r, Offset(x, y))
+            glow(Palette.NeonCyan, w * (0.15f + 0.25f * a), h * 0.18f, w * 0.55f)
+            glow(Palette.NeonPink, w * (0.9f - 0.3f * b), h * 0.5f, w * 0.6f)
+            glow(Palette.NeonOrange, w * (0.3f + 0.3f * b), h * (0.85f - 0.05f * a), w * 0.5f)
+            val stars = listOf(0.1f to 0.07f, 0.32f to 0.12f, 0.58f to 0.05f, 0.82f to 0.1f, 0.9f to 0.3f, 0.06f to 0.36f)
+            stars.forEachIndexed { i, (x, y) ->
+                val alpha = if (i % 2 == 0) twinkle else 1.3f - twinkle
+                drawCircle(Color.White.copy(alpha = alpha.coerceIn(0.2f, 1f)), (1.2f + (i % 3) * 0.6f).dp.toPx(), Offset(w * x, h * y))
+            }
+        }
+        content()
+    }
+}
+
 /** Gentle up-and-down float for the mascot. */
 @Composable
 private fun Bobbing(content: @Composable () -> Unit) {
@@ -211,22 +291,22 @@ private fun Bobbing(content: @Composable () -> Unit) {
 
 /** Time left as a rainbow ring on a white disc; warm colours when little is left. */
 @Composable
-private fun RainbowRing(remainingMin: Int, limitMin: Int, locked: Boolean) {
+private fun RainbowRing(remainingMin: Int, limitMin: Int, locked: Boolean, style: HomeStyle) {
     val target = if (limitMin <= 0) 0f else (remainingMin.toFloat() / limitMin).coerceIn(0f, 1f)
     val ratio by animateFloatAsState(target, tween(800), label = "ratio")
     val low = limitMin > 0 && remainingMin * 4 < limitMin
     val colors = when {
         locked -> listOf(Color(0xFFB8BCD6), Color(0xFF9AA0C4), Color(0xFFB8BCD6))
-        low -> listOf(Palette.Candy, Palette.Honey, Palette.Lemon, Palette.Candy)
-        else -> listOf(Palette.Aqua, Palette.Ocean, Palette.Grape, Palette.Candy, Palette.Lemon, Palette.Aqua)
+        low -> style.ringLow
+        else -> style.ring
     }
     Box(Modifier.size(250.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 20.dp.toPx()
             val inset = stroke / 2 + 6.dp.toPx()
             val arc = Size(size.width - inset * 2, size.height - inset * 2)
-            drawCircle(Color.White.copy(alpha = 0.92f), size.minDimension / 2)
-            drawArc(Palette.GrapeSoft, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+            drawCircle(style.disc, size.minDimension / 2)
+            drawArc(style.track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
             if (ratio > 0f) {
                 rotate(-90f) {
                     drawArc(
@@ -243,10 +323,10 @@ private fun RainbowRing(remainingMin: Int, limitMin: Int, locked: Boolean) {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(Fa.clock(remainingMin), color = Palette.Navy, style = MaterialTheme.typography.displayLarge.copy(fontSize = 54.sp, lineHeight = 60.sp))
+            Text(Fa.clock(remainingMin), color = style.text, style = MaterialTheme.typography.displayLarge.copy(fontSize = 54.sp, lineHeight = 60.sp))
             Text(
                 if (locked) "فعلاً استراحت" else "ساعت مونده",
-                color = Palette.NavySub, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = style.sub, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
             )
         }
     }
@@ -254,24 +334,21 @@ private fun RainbowRing(remainingMin: Int, limitMin: Int, locked: Boolean) {
 
 /** "اپ‌هات": each app in its own candy colour; always-allowed ones say "آزاد". */
 @Composable
-private fun CandyApps(state: KidState, d: Decision) {
+private fun CandyApps(state: KidState, d: Decision, style: HomeStyle) {
     val rules = state.policy?.rules?.apps.orEmpty()
     val installed = state.appLabels.keys
     val cards = (rules.filter { it.mode == AppMode.LIMIT && it.pkg in installed } +
         rules.filter { it.mode == AppMode.ALWAYS && it.pkg in installed }).take(6)
     if (cards.isEmpty()) return
-    val sets = listOf(
-        Palette.CandySoft to Palette.Candy, Palette.HoneySoft to Palette.Honey, Palette.GrapeSoft to Palette.Grape,
-        Palette.OceanSoft to Palette.Ocean,
-    )
+    val sets = style.cards
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("اپ‌هات", style = MaterialTheme.typography.titleMedium, color = Palette.Navy)
+        Text("اپ‌هات", style = MaterialTheme.typography.titleMedium, color = style.text)
         for (row in cards.chunked(2)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (r in row) {
                     val i = cards.indexOf(r)
                     val always = r.mode == AppMode.ALWAYS
-                    val (bg, accent) = if (always) Palette.AquaSoft to Palette.Aqua else sets[i % sets.size]
+                    val (bg, accent) = if (always) style.free else sets[i % sets.size]
                     val left = d.perAppRemaining[r.pkg] ?: r.limitMin
                     val name = state.appLabels[r.pkg] ?: r.label.ifBlank { r.pkg }
                     Column(
@@ -283,7 +360,7 @@ private fun CandyApps(state: KidState, d: Decision) {
                                 Text(name.trim().take(1), color = Color.White, style = MaterialTheme.typography.titleMedium)
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(name, style = MaterialTheme.typography.labelLarge, color = Palette.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(name, style = MaterialTheme.typography.labelLarge, color = style.cardText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     if (always) "آزاد" else "${Fa.num(left)} دقیقه",
                                     style = MaterialTheme.typography.labelMedium, color = accent,
@@ -291,7 +368,7 @@ private fun CandyApps(state: KidState, d: Decision) {
                             }
                         }
                         val f = if (always) 1f else if (r.limitMin > 0) left / r.limitMin.toFloat() else 0f
-                        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(Color.White)) {
+                        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(style.barTrack)) {
                             Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(99.dp)).background(accent))
                         }
                     }
