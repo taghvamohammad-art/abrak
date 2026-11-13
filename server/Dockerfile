@@ -4,7 +4,8 @@ WORKDIR /src
 COPY go.mod ./
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/abrak-server ./cmd/abrak-server
+ARG VERSION_CODE=0
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.versionCode=${VERSION_CODE}" -o /out/abrak-server ./cmd/abrak-server
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

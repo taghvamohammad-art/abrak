@@ -35,7 +35,8 @@ jobs:
           # --provenance=false keeps a plain single-platform image that the
           # RouterOS tar loader accepts.
           docker buildx build --platform linux/amd64 --provenance=false \
-            --build-arg VERSION="$VERSION" -t abrak-server:latest --load .
+            --build-arg VERSION="$VERSION" --build-arg VERSION_CODE="${{ github.run_number }}" \
+            -t abrak-server:latest --load .
           docker save abrak-server:latest -o out/abrak-server-amd64.tar
           ls -la out
       - uses: actions/upload-artifact@v4
@@ -43,3 +44,62 @@ jobs:
           name: abrak-server-0.1.${{ github.run_number }}
           path: server/out/
           retention-days: 30
+
+  # Update from the app: the server binary, signed into abrak-config's
+  # updates/index.json as "ir.abrak.server". The owner installs it from
+  # کودک‌بان → تنظیمات → سرور. Same secrets as the app updates.
+  publish:
+    needs: test-and-build
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    concurrency: publish-updates
+    env:
+      N: ${{ github.run_number }}
+      ABRAK_UPDATE_KEY: ${{ secrets.ABRAK_UPDATE_KEY }}
+      GH_TOKEN: ${{ secrets.CONFIG_REPO_TOKEN }}
+    steps:
+      - name: Secrets present?
+        id: ready
+        run: |
+          if [ -n "$ABRAK_UPDATE_KEY" ] && [ -n "$GH_TOKEN" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::ABRAK_UPDATE_KEY or CONFIG_REPO_TOKEN not set — server update not published."; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          repository: taghvamohammad-art/abrak-config
+          token: ${{ secrets.CONFIG_REPO_TOKEN }}
+          path: abrak-config
+      - uses: actions/setup-go@v5
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          go-version: "1.24"
+      - name: Build server binary and publish
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          repo=taghvamohammad-art/abrak-config
+          (cd server
+           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+             -ldflags "-s -w -X main.version=0.1.$N -X main.versionCode=$N" -o "$RUNNER_TEMP/abrak-server-linux-amd64" ./cmd/abrak-server
+           CGO_ENABLED=0 go build -o "$RUNNER_TEMP/abrakctl" ./cmd/abrakctl)
+          index=abrak-config/updates/index.json
+          mkdir -p abrak-config/updates
+          args=()
+          [ -s "$index" ] && args=(-index "$index")
+          "$RUNNER_TEMP/abrakctl" release -key env:ABRAK_UPDATE_KEY "${args[@]}" \
+            -app ir.abrak.server -version-code "$N" -version-name "0.1.$N" -min-sdk 0 \
+            -apk "$RUNNER_TEMP/abrak-server-linux-amd64" \
+            -apk-url "https://github.com/$repo/releases/download/server-v$N/abrak-server-linux-amd64" \
+            -out "$RUNNER_TEMP/index.json"
+          # File first, so the index never points at a missing download.
+          gh release create "server-v$N" -R "$repo" --title "server 0.1.$N" \
+            --notes "سرور ابرک 0.1.$N (ساخت خودکار)." "$RUNNER_TEMP/abrak-server-linux-amd64"
+          cp "$RUNNER_TEMP/index.json" "$index"
+          cd abrak-config
+          git config user.name "abrak-ci"
+          git config user.email "abrak-ci@users.noreply.github.com"
+          git add updates/index.json
+          git commit -m "updates: server 0.1.$N"
+          git push

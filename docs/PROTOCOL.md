@@ -51,6 +51,8 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | GET | /api/v1/family | | dashboard: children summaries, pending requests, unacked alert count, `parents`, `me`, `owner` |
 | POST | /api/v1/family/invite | `{new_family?}` | → `{code,expires}` (8 digits, 24 h, single use), entered as `setup_code` in register. Default: another parent joins this family. `new_family` (server owner only, else 403): starts a separate family |
 | DELETE | /api/v1/parents/{id} | | remove another parent of the family (not yourself) |
+| GET | /api/v1/server/version | `?check=1` | server owner only (else 403): `{version,version_code,available?,can_update}`; `check=1` syncs the update index first |
+| POST | /api/v1/server/update | | server owner only: installs `ir.abrak.server` from the update mirror (hash-checked) and restarts into it after answering 202 |
 | POST | /api/v1/children | `{name,birth_year?,daily_limit_min?}` | new child with default rules |
 | GET | /api/v1/children/{id} | | summary + rules |
 | PATCH | /api/v1/children/{id} | `{name?,birth_year?}` | |
@@ -127,3 +129,8 @@ The server never lowers a day's recorded `used_min`, so wiping app data doesn't 
 - `offline` is not raised while a `sleep` schedule is on, nor in the first `OfflineAfter` after it ends: a phone dozing at night is expected.
 - `permissions_ok` changing from true to false (a newly paired phone starts as "unknown", so the first heartbeat before usage access is granted doesn't count)
 - returning online after an offline alert
+
+## Server self-update
+
+CI's `server` workflow publishes the server binary as app `ir.abrak.server` in the same signed index (`min_sdk` 0, no patches). The owner installs it from کودک‌بان; the server copies it to `<data>/bin/abrak-server` and `exec`s into it. The container image stays the entrypoint and, on start, execs the installed binary when its version code is higher. A binary that hasn't run for a minute leaves `<data>/bin/trying` behind; the next container start then rolls back to the image's version.
+

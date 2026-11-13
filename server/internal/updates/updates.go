@@ -91,6 +91,27 @@ type Mirror struct {
 	mu       sync.RWMutex
 	envelope []byte
 	issuedAt int64
+	index    *Index
+}
+
+// Release returns the current entry for app and the path of its file in the
+// mirror (empty if the file isn't here yet).
+func (m *Mirror) Release(app string) (Release, string, bool) {
+	m.mu.RLock()
+	ix := m.index
+	m.mu.RUnlock()
+	if ix == nil {
+		return Release{}, "", false
+	}
+	r, ok := ix.Apps[app]
+	if !ok {
+		return Release{}, "", false
+	}
+	p := m.filePath(r.APK.SHA256)
+	if _, err := os.Stat(p); err != nil {
+		p = ""
+	}
+	return r, p, true
 }
 
 func (m *Mirror) indexPath() string { return filepath.Join(m.Dir, "index.json") }
@@ -114,7 +135,7 @@ func (m *Mirror) Load() error {
 		return fmt.Errorf("local update index: %w", err)
 	}
 	m.mu.Lock()
-	m.envelope, m.issuedAt = b, ix.IssuedAt
+	m.envelope, m.issuedAt, m.index = b, ix.IssuedAt, ix
 	m.mu.Unlock()
 	return nil
 }
@@ -199,7 +220,7 @@ func (m *Mirror) Sync(ctx context.Context) error {
 		return err
 	}
 	m.mu.Lock()
-	m.envelope, m.issuedAt = b, ix.IssuedAt
+	m.envelope, m.issuedAt, m.index = b, ix.IssuedAt, ix
 	m.mu.Unlock()
 	// Remove files no longer referenced.
 	ents, _ := os.ReadDir(filepath.Join(m.Dir, "files"))

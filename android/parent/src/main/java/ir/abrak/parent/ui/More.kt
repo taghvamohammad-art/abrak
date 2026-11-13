@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.Alert
+import ir.abrak.core.ServerVersion
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.AlertDialog
@@ -243,13 +244,15 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
                 Text(state.overview?.family?.name?.ifBlank { null } ?: "خانواده", style = MaterialTheme.typography.titleLarge)
                 if (app.store.parentName.isNotBlank()) Text("والد: ${app.store.parentName}", style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "سرور: ${app.discovery.current?.url ?: "نامشخص"}" + if (state.offline) " · قطع" else "",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (state.offline) "اتصال به سرور: قطع" else "اتصال به سرور: برقرار",
+                    style = MaterialTheme.typography.bodyMedium, color = if (state.offline) Palette.OrangeText else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
 
         FamilyCards(app, state)
+
+        if (state.overview?.owner == true) ServerCard(app)
 
         CardBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -387,6 +390,88 @@ private fun FamilyCards(app: ParentApp, state: ParentState) {
                 }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton({ remove = null }) { Text("انصراف") } },
+        )
+    }
+}
+
+// ---- سرور (فقط صاحب سرور) ----
+
+@Composable
+private fun ServerCard(app: ParentApp) {
+    val actions = rememberActions()
+    var info by remember { mutableStateOf<ServerVersion?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { info = app.call { it.serverVersion() } } }
+
+    CardBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("سرور", style = MaterialTheme.typography.titleLarge)
+            val v = info
+            Text(
+                if (v == null) "در حال دریافت…" else "نسخه‌ی سرور: ${Fa.digits(v.version)}",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when {
+                v == null -> {}
+                !v.canUpdate -> Text(
+                    "این سرور هنوز آپدیت از داخل برنامه را ندارد. یک بار ایمیج جدید سرور را دستی روی میکروتیک نصب کنید.",
+                    style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText,
+                )
+                v.available != null -> {
+                    val next = v.available!!
+                    Text(
+                        "نسخه‌ی ${Fa.digits(next.versionName)} آماده است." + if (next.notes.isBlank()) "" else "\n${next.notes}",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    PrimaryButton(
+                        if (actions.busy) "در حال به‌روزرسانی…" else "به‌روزرسانی سرور", { confirm = true },
+                        Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Violet,
+                    )
+                }
+                else -> SoftButton(if (actions.busy) "در حال بررسی…" else "بررسی نسخه‌ی جدید سرور", {
+                    note = null
+                    actions.run {
+                        val nv = app.call { it.serverVersion(check = true) }
+                        info = nv
+                        if (nv.available == null) note = "سرور به‌روز است."
+                    }
+                }, Modifier.fillMaxWidth(), enabled = !actions.busy)
+            }
+            note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("به‌روزرسانی سرور؟") },
+            text = { Text("سرور چند ثانیه قطع و دوباره وصل می‌شود؛ گوشی بچه‌ها در این مدت با قوانین فعلی کار می‌کنند. اگر نسخه‌ی جدید بالا نیاید، با یک بار ری‌استارت کانتینر به نسخه‌ی قبلی برمی‌گردد.") },
+            confirmButton = {
+                TextButton({
+                    confirm = false
+                    val target = info?.available?.versionCode ?: 0
+                    note = null
+                    actions.run {
+                        app.call { it.updateServer() }
+                        note = "سرور در حال راه‌اندازی دوباره است…"
+                        // Wait for the new version to answer.
+                        var done = false
+                        repeat(30) {
+                            if (done) return@repeat
+                            kotlinx.coroutines.delay(3_000)
+                            val nv = runCatching { app.call { it.serverVersion() } }.getOrNull()
+                            if (nv != null && nv.versionCode >= target) {
+                                info = nv
+                                done = true
+                            }
+                        }
+                        note = if (done) "سرور به نسخه‌ی ${Fa.digits(info?.version.orEmpty())} به‌روز شد." else "سرور هنوز با نسخه‌ی جدید جواب نداده. چند دقیقه بعد دوباره نگاه کنید؛ اگر قطع ماند، کانتینر را در میکروتیک یک بار stop و start کنید."
+                        app.refresh()
+                    }
+                }) { Text("به‌روزرسانی") }
+            },
+            dismissButton = { TextButton({ confirm = false }) { Text("انصراف") } },
         )
     }
 }

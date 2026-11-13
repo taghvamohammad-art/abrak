@@ -189,6 +189,21 @@ data class ParentInfo(val id: String, val name: String = "", val created: String
 data class InviteCode(val code: String, val expires: String)
 
 @Serializable
+data class ServerVersion(
+    val version: String = "",
+    @SerialName("version_code") val versionCode: Int = 0,
+    val available: ServerRelease? = null,
+    @SerialName("can_update") val canUpdate: Boolean = false,
+)
+
+@Serializable
+data class ServerRelease(
+    @SerialName("version_name") val versionName: String,
+    @SerialName("version_code") val versionCode: Int,
+    val notes: String = "",
+)
+
+@Serializable
 data class RegisterResponse(
     val token: String,
     @SerialName("parent_id") val parentId: String,

@@ -215,3 +215,26 @@ func TestSleepingWindow(t *testing.T) {
 		t.Error("only sleep schedules count")
 	}
 }
+
+func TestServerUpdateOwnerOnly(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, _, _ := e.setupFamily()
+	var v struct {
+		Version   string    `json:"version"`
+		CanUpdate bool      `json:"can_update"`
+		Available *struct{} `json:"available"`
+	}
+	e.do("GET", "/api/v1/server/version", ptok, nil, 200, &v)
+	if v.CanUpdate || v.Available != nil {
+		t.Fatalf("no mirror in tests: %+v", v)
+	}
+	e.do("POST", "/api/v1/server/update", ptok, nil, 409, nil)
+
+	// Another parent (even of the same family) can't see or update the server.
+	var inv struct{ Code string }
+	e.do("POST", "/api/v1/family/invite", ptok, nil, 200, &inv)
+	var other struct{ Token string }
+	e.do("POST", "/api/v1/parent/register", "", map[string]any{"setup_code": inv.Code, "name": "مامان"}, 200, &other)
+	e.do("GET", "/api/v1/server/version", other.Token, nil, 403, nil)
+	e.do("POST", "/api/v1/server/update", other.Token, nil, 403, nil)
+}
