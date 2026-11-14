@@ -125,8 +125,12 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
 
     /** Server owner only: installs the newer server and restarts it (a short disconnect follows). */
     suspend fun updateServer() = send("POST", "/api/v1/server/update", null)
-    suspend fun createChild(name: String, birthYear: Int, dailyLimitMin: Int): ChildSummary =
-        post("/api/v1/children", obj("name" to name, "birth_year" to birthYear, "daily_limit_min" to dailyLimitMin), ChildSummary.serializer())
+    suspend fun createChild(name: String, birthYear: Int, dailyLimitMin: Int, kind: String = ""): ChildSummary =
+        post(
+            "/api/v1/children",
+            obj("name" to name, "birth_year" to birthYear, "daily_limit_min" to dailyLimitMin, "kind" to kind),
+            ChildSummary.serializer(),
+        )
 
     suspend fun child(id: String): ChildDetail = get("/api/v1/children/$id", ChildDetail.serializer())
     suspend fun updateChild(id: String, name: String? = null, birthYear: Int? = null): ChildSummary =

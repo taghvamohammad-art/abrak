@@ -17,6 +17,14 @@ enum class LockReason { FULL, SLEEP, LOCKED, SCHEDULE, TIME_UP }
 /** Lock reasons that pin the phone to ابرک's kiosk screen. */
 val LockReason?.pinsPhone: Boolean get() = this == LockReason.FULL || this == LockReason.SLEEP
 
+/**
+ * Whether this lock takes over the whole screen. On a TV the time running
+ * out and the parent's lock do too: there is no phone to keep usable, and
+ * live TV and HDMI inputs must stop as well. Schedules still only block apps.
+ */
+fun LockReason?.pins(tv: Boolean): Boolean =
+    pinsPhone || (tv && (this == LockReason.TIME_UP || this == LockReason.LOCKED))
+
 data class Decision(
     val date: LocalDate,
     val limitMin: Int,

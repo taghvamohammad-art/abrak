@@ -41,6 +41,8 @@ data class KidState(
     val usageAccess: Boolean = false,
     val online: Boolean = false,
     val appLabels: Map<String, String> = emptyMap(),
+    /** Minutes per app today (the TV home lists the top ones). */
+    val todayApps: Map<String, Int> = emptyMap(),
 )
 
 /** Application singleton: wiring plus the evaluate → enforce → report cycle. */
@@ -53,6 +55,9 @@ class KidApp : Application() {
     lateinit var tracker: UsageTracker
     lateinit var enforcer: Enforcer
     lateinit var updater: Updater
+
+    /** Running on Android TV: big-screen pages, whole-screen locks. */
+    val isTv: Boolean by lazy { detectTv() }
 
     private val _state = MutableStateFlow(KidState())
     val state: StateFlow<KidState> = _state
@@ -121,7 +126,9 @@ class KidApp : Application() {
         }
         // Fail closed: without usage access we can't count, so treat time as used up.
         // (A full lock doesn't need counting and keeps its own screen.)
-        if (!access && d.lockReason == null) {
+        // On a TV a lock covers the whole screen, which would also hide the
+        // settings needed to fix this; there the parent is alerted instead.
+        if (!access && d.lockReason == null && !isTv) {
             d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials))
         }
 
@@ -131,6 +138,7 @@ class KidApp : Application() {
         _state.value = KidState(
             paired = true, policy = policy, decision = d, ownerMode = owner, usageAccess = access,
             online = _state.value.online, appLabels = apps.associate { it.pkg to it.label },
+            todayApps = usage.minutes,
         )
         d
     }

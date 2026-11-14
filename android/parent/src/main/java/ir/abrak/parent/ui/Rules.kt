@@ -141,7 +141,8 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
                 }
             }
 
-            CardBox(Modifier.fillMaxWidth()) {
+            // A TV calls no one: the allowed numbers only matter on a phone.
+            if (d.kind != "tv") CardBox(Modifier.fillMaxWidth()) {
                 Column {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("شماره‌های مجاز برای تماس", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
@@ -179,7 +180,7 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                PrimaryButton(if (actions.busy) "در حال ذخیره…" else "ذخیره و فرستادن به گوشی", {
+                PrimaryButton(if (actions.busy) "در حال ذخیره…" else if (d.kind == "tv") "ذخیره و فرستادن به تلویزیون" else "ذخیره و فرستادن به گوشی", {
                     val rules = draft
                     actions.run("قوانین ذخیره شد") {
                         app.call { it.putRules(id, rules) }
@@ -212,6 +213,7 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
 
     editing?.let { index ->
         ScheduleDialog(
+            tv = d.kind == "tv",
             initial = draft.schedules.getOrNull(index),
             onDismiss = { editing = null },
             onDelete = {
@@ -283,7 +285,7 @@ private fun Legend(text: String, color: Color) {
 }
 
 @Composable
-private fun ScheduleDialog(initial: Schedule?, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (Schedule) -> Unit) {
+private fun ScheduleDialog(tv: Boolean, initial: Schedule?, onDismiss: () -> Unit, onDelete: () -> Unit, onSave: (Schedule) -> Unit) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var kind by remember { mutableStateOf(initial?.kind ?: "custom") }
     var sh by remember { mutableStateOf(initial?.start?.take(2) ?: "") }
@@ -308,8 +310,12 @@ private fun ScheduleDialog(initial: Schedule?, onDismiss: () -> Unit, onDelete: 
                 TimeFields(eh, em, { eh = it }, { em = it })
                 Text("اگر پایان زودتر از شروع باشد، تا فردا ادامه دارد (مثل خواب).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    if (kind == "sleep") "در ساعت خواب گوشی کامل قفل می‌شود: همه‌ی اپ‌ها، حتی پیام‌رسان‌ها و اپ‌های همیشه‌مجاز. فقط صفحه‌ی «وقت خوابه» و تماس با شماره‌های مجاز می‌ماند."
-                    else "در این ساعت‌ها فقط تلفن و اپ‌های همیشه‌مجاز باز می‌شوند.",
+                    when {
+                        tv && kind == "sleep" -> "در ساعت خواب تلویزیون کامل قفل می‌شود و فقط صفحه‌ی «وقت خوابه» می‌ماند."
+                        tv -> "در این ساعت‌ها فقط اپ‌های همیشه‌مجاز تلویزیون باز می‌شوند."
+                        kind == "sleep" -> "در ساعت خواب گوشی کامل قفل می‌شود: همه‌ی اپ‌ها، حتی پیام‌رسان‌ها و اپ‌های همیشه‌مجاز. فقط صفحه‌ی «وقت خوابه» و تماس با شماره‌های مجاز می‌ماند."
+                        else -> "در این ساعت‌ها فقط تلفن و اپ‌های همیشه‌مجاز باز می‌شوند."
+                    },
                     style = MaterialTheme.typography.bodyMedium, color = if (kind == "sleep") Palette.Violet else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text("روزها (هیچ‌کدام = هر روز)", style = MaterialTheme.typography.labelLarge)

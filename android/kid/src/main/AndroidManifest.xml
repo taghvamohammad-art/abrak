@@ -14,11 +14,21 @@
     <!-- Full lock: call the numbers the parent allowed (granted by the device owner). -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
 
+    <!-- The same app runs on Android TV: no touch screen, phone or camera needed. -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+
     <!-- Package visibility (Android 11+): launchable apps and VPN apps. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
         </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -37,6 +47,7 @@
         android:allowBackup="false"
         android:icon="@drawable/ic_abrak"
         android:roundIcon="@drawable/ic_abrak"
+        android:banner="@drawable/tv_banner"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Abrak"
@@ -50,6 +61,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <!-- Shows ابرک in the TV's app row. -->
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
 

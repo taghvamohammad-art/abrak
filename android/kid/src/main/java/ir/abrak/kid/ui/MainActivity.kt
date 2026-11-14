@@ -99,7 +99,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
             val kid = lookFor(state) == AbrakLook.KID
-            AbrakTheme(if (kid) AbrakLook.SUNNY else AbrakLook.AURORA) {
+            if (app.isTv) TvMain(state)
+            else AbrakTheme(if (kid) AbrakLook.SUNNY else AbrakLook.AURORA) {
                 Backdrop(kid) {
                     BackHandler(enabled = chatOpen) { chatOpen = false }
                     when {
@@ -119,9 +120,35 @@ class MainActivity : ComponentActivity() {
         app.scope.launch { app.tick() }
     }
 
+    /** The same pages on a TV: big type, remote-friendly, no chat. */
+    @Composable
+    private fun TvMain(state: KidState) {
+        val app = KidApp.get(this)
+        var askTime by remember { mutableStateOf(false) }
+        var parent by remember { mutableStateOf(false) }
+        AbrakTheme(AbrakLook.AURORA) {
+            when {
+                !state.paired -> TvBackdrop { TvCentered { SetupScreen(state) } }
+                !state.usageAccess -> TvBackdrop { TvCentered { PermissionScreen() } }
+                else -> {
+                    val d = state.decision
+                    val status = when {
+                        d == null -> null
+                        d.lockReason == null -> "سهم امروز ${Fa.duration(d.limitMin)} است؛ اپ‌های همیشه‌مجاز حساب نمی‌شن."
+                        else -> statusLine(d)
+                    }
+                    TvBackdrop { TvHome(state, status, onAskTime = { askTime = true }, onParent = { parent = true }) }
+                }
+            }
+            if (askTime) RequestTimeDialog { askTime = false }
+            TvParentFlow(app, parent) { parent = false }
+        }
+    }
+
     @Composable
     private fun PermissionScreen() {
         val app = KidApp.get(this)
+        var noSettings by remember { mutableStateOf(false) }
         Column(
             Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -131,14 +158,24 @@ class MainActivity : ComponentActivity() {
                 "برای شمردن زمان استفاده، ابرک به «دسترسی به استفاده» نیاز دارد. در صفحه بعد «ابرک» را پیدا و روشن کنید.",
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button({ startActivity(app.tracker.settingsIntent()) }, Modifier.fillMaxWidth().height(56.dp)) {
+            Button({
+                // Many TVs have no such settings page; then it's one command from a computer.
+                runCatching { startActivity(app.tracker.settingsIntent()) }.onFailure { noSettings = true }
+            }, Modifier.fillMaxWidth().height(56.dp)) {
                 Text("باز کردن تنظیمات دسترسی")
+            }
+            if (app.isTv || noSettings) {
+                Text(
+                    "اگر این صفحه باز نشد، با کامپیوتر (adb) این دستور را بزنید و بعد ابرک را دوباره باز کنید:",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(USAGE_ADB, style = MaterialTheme.typography.labelLarge)
             }
             val pm = getSystemService(PowerManager::class.java)
             if (!pm.isIgnoringBatteryOptimizations(packageName)) {
                 OutlinedButton({
                     @Suppress("BatteryLife")
-                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                    runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
                 }, Modifier.fillMaxWidth().height(52.dp)) { Text("اجازه کار در پس‌زمینه") }
             }
             Text(
@@ -164,7 +201,8 @@ class MainActivity : ComponentActivity() {
         ) {
             Text("سلام! من ابرکم", style = MaterialTheme.typography.headlineMedium)
             Text(
-                "این مرحله را پدر یا مادر انجام می‌دهد. در اپ «کودک‌بان» روی «اتصال گوشی» بزنید و کد ۶ رقمی را این‌جا وارد کنید.",
+                if (app.isTv) "این مرحله را پدر یا مادر انجام می‌دهد. در «کودک‌بان»، صفحه‌ی تلویزیون، «گرفتن کد اتصال» را بزنید و کد ۶ رقمی را این‌جا وارد کنید."
+                else "این مرحله را پدر یا مادر انجام می‌دهد. در اپ «کودک‌بان» روی «اتصال گوشی» بزنید و کد ۶ رقمی را این‌جا وارد کنید.",
                 style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
@@ -304,6 +342,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_CHAT = "chat"
+        const val USAGE_ADB = "adb shell appops set ir.abrak.kid GET_USAGE_STATS allow"
 
         fun lookFor(state: KidState): AbrakLook {
             val by = state.policy?.birthYear ?: 0

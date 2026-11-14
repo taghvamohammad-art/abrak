@@ -72,6 +72,8 @@ data class Policy(
     val version: Long,
     @SerialName("child_name") val childName: String = "",
     @SerialName("birth_year") val birthYear: Int = 0,
+    /** "tv" when this device is the family TV. */
+    val kind: String = "",
     val timezone: String = "Asia/Tehran",
     val date: String,
     @SerialName("today_extra_min") val todayExtraMin: Int = 0,
@@ -103,6 +105,8 @@ data class ChildSummary(
     val id: String,
     val name: String,
     @SerialName("birth_year") val birthYear: Int = 0,
+    /** "tv" for a shared TV, empty for a child. */
+    val kind: String = "",
     @SerialName("limit_min") val limitMin: Int = 0,
     @SerialName("used_min") val usedMin: Int = 0,
     @SerialName("remaining_min") val remainingMin: Int = 0,
@@ -126,6 +130,8 @@ data class ChildDetail(
     val id: String,
     val name: String,
     @SerialName("birth_year") val birthYear: Int = 0,
+    /** "tv" for a shared TV, empty for a child. */
+    val kind: String = "",
     @SerialName("limit_min") val limitMin: Int = 0,
     @SerialName("used_min") val usedMin: Int = 0,
     @SerialName("remaining_min") val remainingMin: Int = 0,
@@ -301,3 +307,8 @@ data class UpdateIndex(
     @SerialName("issued_at") val issuedAt: Long,
     val apps: Map<String, UpdateRelease> = emptyMap(),
 )
+
+const val KIND_TV = "tv"
+val ChildSummary.isTv get() = kind == KIND_TV
+val ChildDetail.isTv get() = kind == KIND_TV
+val Policy.isTv get() = kind == KIND_TV

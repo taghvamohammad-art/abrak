@@ -433,3 +433,22 @@ func TestDeniedRequestClosesTheDay(t *testing.T) {
 	}
 	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 201, nil)
 }
+
+// A shared TV is a profile of kind "tv" with its own defaults.
+func TestTVProfile(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, _, _ := e.setupFamily()
+	e.do("POST", "/api/v1/children", ptok, map[string]any{"name": "x", "kind": "fridge"}, 400, nil)
+	var tv ChildSummary
+	e.do("POST", "/api/v1/children", ptok, map[string]any{"name": "تلویزیون", "kind": "tv"}, 201, &tv)
+	if tv.Kind != "tv" {
+		t.Fatalf("summary kind %q", tv.Kind)
+	}
+	var pr struct{ Code string }
+	e.do("POST", "/api/v1/children/"+tv.ID+"/pairing", ptok, nil, 200, &pr)
+	var pair struct{ Policy Policy }
+	e.do("POST", "/api/v1/device/pair", "", map[string]any{"code": pr.Code, "model": "BRAVIA 4K VH22", "android_sdk": 31, "mode": "full"}, 200, &pair)
+	if pair.Policy.Kind != "tv" || pair.Policy.Rules.DailyLimitMin != 120 || len(pair.Policy.Rules.Apps) != 0 {
+		t.Fatalf("tv policy %+v", pair.Policy)
+	}
+}

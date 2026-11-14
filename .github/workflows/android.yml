@@ -69,7 +69,7 @@ jobs:
   #   CONFIG_REPO_TOKEN — fine-grained token with Contents: read & write on abrak-config
   publish:
     needs: build
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: publish-updates
     env:

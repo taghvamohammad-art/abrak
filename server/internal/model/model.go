@@ -83,11 +83,15 @@ type DayUsage struct {
 	Apps    map[string]int `json:"apps"`
 }
 
+const KindTV = "tv"
+
 type Child struct {
-	ID        string              `json:"id"`
-	FamilyID  string              `json:"family_id"`
-	Name      string              `json:"name"`
-	BirthYear int                 `json:"birth_year,omitempty"`
+	ID        string `json:"id"`
+	FamilyID  string `json:"family_id"`
+	Name      string `json:"name"`
+	BirthYear int    `json:"birth_year,omitempty"`
+	// Kind is "" for a child, KindTV for a shared TV: same rules, no chat.
+	Kind      string              `json:"kind,omitempty"`
 	Rules     Rules               `json:"rules"`
 	PolicyVer int64               `json:"policy_version"`
 	Adjust    map[string]int      `json:"adjust"`  // date (YYYY-MM-DD) -> extra minutes (may be negative)
@@ -214,6 +218,19 @@ func NewState() *State {
 }
 
 // DefaultRules is what a new child starts with.
+// DefaultTVRules: two hours a day, off at night; no phone apps to keep open.
+func DefaultTVRules() Rules {
+	return Rules{
+		DailyLimitMin: 120,
+		Schedules: []Schedule{
+			{Name: "خواب", Kind: "sleep", Start: "22:00", End: "07:00"},
+		},
+		Apps:           []AppRule{},
+		ApproveNewApps: true,
+		BlockVPNApps:   true,
+	}
+}
+
 func DefaultRules() Rules {
 	return Rules{
 		DailyLimitMin: 180,

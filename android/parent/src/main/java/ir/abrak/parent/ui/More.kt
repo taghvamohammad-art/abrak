@@ -336,13 +336,13 @@ private fun KidAppUpdates(app: ParentApp, state: ParentState) {
     }
     CardBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("ابرک روی گوشی بچه‌ها", style = MaterialTheme.typography.titleLarge)
+            Text("ابرک روی گوشی‌ها و تلویزیون", style = MaterialTheme.typography.titleLarge)
             val next = latest
             for ((child, dev) in phones) {
                 val installed = if (dev.appVersion > 0) "نسخه‌ی ${Fa.digits("0.1.${dev.appVersion}")}" else "نسخه‌ی نامشخص"
                 val behind = next != null && next.versionCode > dev.appVersion
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("گوشی ${child.name}", style = MaterialTheme.typography.titleMedium)
+                    Text(if (child.kind == "tv") child.name else "گوشی ${child.name}", style = MaterialTheme.typography.titleMedium)
                     Text(
                         installed + when {
                             !checked -> ""
@@ -356,8 +356,9 @@ private fun KidAppUpdates(app: ParentApp, state: ParentState) {
                         note = null
                         actions.run {
                             val r = app.call { it.updateDevice(dev.id) }
-                            note = if (r.online) "گوشی ${child.name} شروع به به‌روزرسانی کرد. چند دقیقه بعد نسخه‌ی تازه اینجا دیده می‌شود."
-                            else "گوشی ${child.name} الان وصل نیست؛ به محض اینکه به اینترنت وصل شود، خودش به‌روز می‌شود."
+                            val what = if (child.kind == "tv") child.name else "گوشی ${child.name}"
+                            note = if (r.online) "$what شروع به به‌روزرسانی کرد. چند دقیقه بعد نسخه‌ی تازه اینجا دیده می‌شود."
+                            else "$what الان وصل نیست؛ به محض اینکه به اینترنت وصل شود، خودش به‌روز می‌شود."
                         }
                     }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Violet)
                 }

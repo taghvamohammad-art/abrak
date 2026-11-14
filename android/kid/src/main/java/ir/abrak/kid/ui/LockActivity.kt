@@ -80,7 +80,9 @@ class LockActivity : ComponentActivity() {
                 .distinctBy { it.second }
                 .take(2)
             val kid = look == AbrakLook.KID
-            if (reason == LockReason.SLEEP) {
+            if (app.isTv) {
+                TvLockPage(app, reason, state)
+            } else if (reason == LockReason.SLEEP) {
                 AbrakTheme(AbrakLook.KID) { LockContent(reason, kid, state.policy?.childName.orEmpty(), free) }
             } else {
                 // Daytime: the same cheerful sky as the home screen, not the night one.

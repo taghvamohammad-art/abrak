@@ -192,10 +192,13 @@ class Admin(context: Context) {
                         DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD,
                     )
                 }
-                dpm.setPermissionGrantState(
-                    component, ctx.packageName, Manifest.permission.CALL_PHONE,
-                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-                )
+                // No phone on a TV: this may refuse there, which must not stop the rest.
+                runCatching {
+                    dpm.setPermissionGrantState(
+                        component, ctx.packageName, Manifest.permission.CALL_PHONE,
+                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                    )
+                }
                 ctx.packageManager.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
                 val filter = IntentFilter(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_HOME)

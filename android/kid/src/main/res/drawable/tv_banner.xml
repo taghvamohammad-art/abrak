@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV home-row banner: the ابرک cloud on a dusk gradient (original artwork). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp" android:height="180dp"
+    android:viewportWidth="320" android:viewportHeight="180">
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear"
+                android:startX="0" android:startY="0" android:endX="320" android:endY="180"
+                android:startColor="#FF1F1A5C" android:centerColor="#FF4B2296" android:endColor="#FFB0306E" />
+        </aapt:attr>
+    </path>
+    <!-- soft lights -->
+    <path android:fillColor="#333DE0FF" android:pathData="M10,40a60,60 0,1 0,120 0a60,60 0,1 0,-120 0z" />
+    <path android:fillColor="#2EFFB347" android:pathData="M220,150a55,55 0,1 0,110 0a55,55 0,1 0,-110 0z" />
+    <!-- stars -->
+    <path android:fillColor="#CCFFFFFF" android:pathData="M60,30a2,2 0,1 0,4 0a2,2 0,1 0,-4 0z" />
+    <path android:fillColor="#99FFFFFF" android:pathData="M262,36a1.6,1.6 0,1 0,3.2 0a1.6,1.6 0,1 0,-3.2 0z" />
+    <path android:fillColor="#B3FFFFFF" android:pathData="M290,96a2,2 0,1 0,4 0a2,2 0,1 0,-4 0z" />
+    <path android:fillColor="#80FFFFFF" android:pathData="M30,140a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0z" />
+    <!-- the cloud, centred -->
+    <group android:translateX="83" android:translateY="20" android:scaleX="1.4" android:scaleY="1.4">
+        <path android:fillColor="#FFF4F1FF"
+            android:pathData="M30,72c-9,0 -15,-6 -15,-13c0,-7 6,-13 13,-13c2,-10 10,-17 20,-17c8,0 15,5 18,12c2,0 3,0 4,0c10,0 18,8 18,17c0,8 -7,14 -15,14z" />
+        <path android:strokeColor="#FF2A2370" android:strokeWidth="2.6" android:strokeLineCap="round"
+            android:pathData="M37,54q3,-3 6,0M57,54q3,-3 6,0" />
+        <path android:strokeColor="#FF2A2370" android:strokeWidth="2.2" android:strokeLineCap="round"
+            android:pathData="M46,61q4,4 8,0" />
+        <path android:fillColor="#FFFFB8C6" android:pathData="M31,61a4,2.4 0,1 0,8 0a4,2.4 0,1 0,-8 0z" />
+        <path android:fillColor="#FFFFB8C6" android:pathData="M62,61a4,2.4 0,1 0,8 0a4,2.4 0,1 0,-8 0z" />
+    </group>
+</vector>
