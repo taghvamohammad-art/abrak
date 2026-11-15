@@ -452,3 +452,26 @@ func TestTVProfile(t *testing.T) {
 		t.Fatalf("tv policy %+v", pair.Policy)
 	}
 }
+
+// "Where is it now?": the parent asks, the phone answers, the summary shows it.
+func TestLocate(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, dtok, _ := e.setupFamily()
+	var r map[string]any
+	e.do("POST", "/api/v1/children/"+cid+"/locate", ptok, nil, 202, &r)
+	if r["devices"].(float64) != 1 {
+		t.Fatalf("locate reply %v", r)
+	}
+	e.do("POST", "/api/v1/device/location", dtok, map[string]any{"lat": 91, "lon": 0}, 400, nil)
+	e.do("POST", "/api/v1/device/location", dtok, map[string]any{
+		"lat": 35.7, "lon": 51.4, "accuracy_m": 12, "provider": "gps", "time": e.clk.Now().UnixMilli(),
+	}, 204, nil)
+	// A later failure keeps the last good position, flagged.
+	e.do("POST", "/api/v1/device/location", dtok, map[string]any{"error": "off"}, 204, nil)
+	var c ChildSummary
+	e.do("GET", "/api/v1/children/"+cid, ptok, nil, 200, &c)
+	loc := c.Devices[0].Location
+	if loc == nil || loc.Lat != 35.7 || loc.AccuracyM != 12 || loc.Error != "off" {
+		t.Fatalf("location %+v", loc)
+	}
+}

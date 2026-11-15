@@ -109,7 +109,27 @@ data class DeviceSummary(
     @SerialName("permissions_ok") val permissionsOk: Boolean = true,
     @SerialName("app_version") val appVersion: Int = 0,
     val labels: Map<String, String> = emptyMap(),
+    /** Last answer to "where is it now?". */
+    val location: DeviceLocation? = null,
 )
+
+@Serializable
+data class DeviceLocation(
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    @SerialName("accuracy_m") val accuracyM: Double = 0.0,
+    val provider: String = "",
+    val at: String = "",
+    /** When the phone last answered, with a fix or not. */
+    val checked: String = "",
+    /** "permission", "off" or "nofix" when the last try failed (lat/lon then are the previous fix, if any). */
+    val error: String = "",
+) {
+    val hasFix: Boolean get() = lat != 0.0 || lon != 0.0
+}
+
+@Serializable
+data class LocateReply(val online: Boolean = false, val devices: Int = 0)
 
 @Serializable
 data class ChildSummary(

@@ -67,6 +67,7 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | POST | /api/v1/children/{id}/pairing | | → `{code,expires}` (6 digits, 10 min) |
 | GET | /api/v1/children/{id}/usage | | last 90 days |
 | DELETE | /api/v1/devices/{id} | | unpair |
+| POST | /api/v1/children/{id}/locate | | "where is it now?" → 202 `{online,devices}`; pushes `{"type":"locate"}` to the phones; parents get `{"type":"location"}` when one answers |
 | POST | /api/v1/devices/{id}/update | | ask the phone to update ابرک now → 202 `{online}`; pushes `{"type":"update"}`, or `update:true` in its next heartbeat reply |
 | GET | /api/v1/requests[?status=all] | | |
 | POST | /api/v1/requests/{id}/approve | `{minutes?}` | can grant less than asked |

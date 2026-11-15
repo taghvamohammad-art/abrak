@@ -128,6 +128,19 @@ type Device struct {
 	OfflineAlerted bool         `json:"offline_alerted"`
 	// A parent asked this phone to update ابرک; delivered with the next heartbeat.
 	UpdateWanted bool `json:"update_wanted,omitempty"`
+	// Last answer to a parent's "where is it now?"; only the latest is kept.
+	Location *Location `json:"location,omitempty"`
+}
+
+// Location is one fix from the phone, or why there is none (Error).
+type Location struct {
+	Lat       float64   `json:"lat"`
+	Lon       float64   `json:"lon"`
+	AccuracyM float64   `json:"accuracy_m"`
+	Provider  string    `json:"provider,omitempty"`
+	At        time.Time `json:"at"`              // when the fix was taken
+	Checked   time.Time `json:"checked"`         // when the phone last answered, fix or not
+	Error     string    `json:"error,omitempty"` // "permission" | "off" | "nofix"
 }
 
 // Invite lets another parent join an existing family (single use).

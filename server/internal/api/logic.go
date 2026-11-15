@@ -113,6 +113,7 @@ type DeviceSummary struct {
 	Permissions bool              `json:"permissions_ok"`
 	AppVersion  int               `json:"app_version"`
 	Labels      map[string]string `json:"labels,omitempty"`
+	Location    *model.Location   `json:"location,omitempty"`
 }
 
 func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
@@ -150,6 +151,7 @@ func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
 			Permissions: d.Status.PermissionsOK,
 			AppVersion:  d.Status.AppVersion,
 			Labels:      d.Status.Labels,
+			Location:    d.Location,
 		})
 	}
 	sort.Slice(sum.Devices, func(i, j int) bool { return sum.Devices[i].ID < sum.Devices[j].ID })

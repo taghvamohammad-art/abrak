@@ -104,6 +104,22 @@ class Admin(context: Context) {
         }
     }
 
+    /**
+     * Readies "where is it now?": grants the location permissions and, from
+     * Android 11, switches location on if the child turned it off.
+     */
+    fun prepareLocation() {
+        if (!isOwner) return
+        for (p in listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        )) {
+            runCatching { dpm.setPermissionGrantState(component, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching { dpm.setLocationEnabled(component, true) }
+    }
+
     /** Lets the chat camera work without asking the child; false when not device owner. */
     fun grantCamera(): Boolean {
         if (!isOwner) return false

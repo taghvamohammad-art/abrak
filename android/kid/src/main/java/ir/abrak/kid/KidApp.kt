@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import ir.abrak.core.ApiException
@@ -339,6 +340,36 @@ class KidApp : Application() {
         val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
         val m = api.sendMessage(text)
         _messages.value = _messages.value + m
+    }
+
+    private val locating = Mutex()
+
+    /** A parent asked "where is it now?": answer with one fresh position, or why not. */
+    suspend fun answerLocate() {
+        if (!locating.tryLock()) return
+        try {
+            val api = api() ?: return
+            admin.prepareLocation()
+            val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val coarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!fine && !coarse) {
+                runCatching { api.sendLocationError("permission") }
+                return
+            }
+            val lm = getSystemService(android.location.LocationManager::class.java)
+            val on = lm != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || lm.isLocationEnabled)
+            if (!on) {
+                runCatching { api.sendLocationError("off") }
+                return
+            }
+            val fix = ir.abrak.kid.enforce.Locator.current(this)
+            runCatching {
+                if (fix == null) api.sendLocationError("nofix")
+                else api.sendLocation(fix.latitude, fix.longitude, fix.accuracy.toDouble(), fix.provider.orEmpty(), fix.time)
+            }
+        } finally {
+            locating.unlock()
+        }
     }
 
     /** Sends a picture (already shrunk) with an optional caption. */

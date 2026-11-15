@@ -171,6 +171,8 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
                 }
             }
 
+            if (!tv && d.devices.isNotEmpty()) LocationCard(app, d)
+
             val labels = appLabels(d)
             CardBox(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -416,4 +418,77 @@ private fun CustomAdjustDialog(onDismiss: () -> Unit, onApply: (Int) -> Unit) {
         confirmButton = { TextButton({ onApply(if (add) minutes else -minutes) }) { Text("اعمال") } },
         dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
     )
+}
+
+/**
+ * "Where is it now?": asks the phone for one fresh position and shows the
+ * last one with its age and accuracy; "show on map" hands it to whatever map
+ * app is installed (Neshan, Balad, Google Maps…).
+ */
+@Composable
+private fun LocationCard(app: ParentApp, d: ChildDetail) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val actions = rememberActions()
+    val loc = d.devices.mapNotNull { it.location }.maxByOrNull { it.checked }
+    var askedAt by remember { mutableStateOf<java.time.Instant?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val answered = askedAt?.let { a -> loc?.let { Format.parseTime(it.checked) }?.let { !it.isBefore(a.minusSeconds(5)) } } == true
+    val waiting = askedAt != null && !answered
+    LaunchedEffect(askedAt) {
+        val a = askedAt ?: return@LaunchedEffect
+        delay(50_000)
+        if (askedAt == a) {
+            askedAt = null
+            note = "گوشی جواب نداد؛ شاید خاموش است یا اینترنت ندارد."
+        }
+    }
+    LaunchedEffect(answered) { if (answered) askedAt = null }
+
+    CardBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("کجاست؟", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
+            if (loc != null && loc.hasFix) {
+                val acc = loc.accuracyM.toInt().coerceAtLeast(1)
+                Text(
+                    "آخرین موقعیت: ${Format.ago(loc.at)} · دقت حدود ${Fa.num(acc)} متر",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (!waiting) {
+                Text("هنوز موقعیتی گرفته نشده.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val err = when (loc?.error) {
+                "permission" -> "ابرک اجازه‌ی مکان ندارد. در حالت سبک باید روی گوشی، در تنظیمات ابرک، دسترسی مکان را «همیشه» بدهید."
+                "off" -> "مکان‌یاب گوشی خاموش است."
+                "nofix" -> "گوشی الان نتوانست موقعیتش را پیدا کند" + if (loc?.hasFix == true) "؛ موقعیت بالا مربوط به قبل است." else "."
+                else -> null
+            }
+            if (!waiting) (err ?: note)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(
+                    if (waiting) "در حال پیدا کردن…" else "الان کجاست؟",
+                    {
+                        note = null
+                        actions.run {
+                            val r = app.call { it.locate(d.id) }
+                            if (!r.online) note = "گوشی الان وصل نیست؛ وقتی وصل شد دوباره بزنید."
+                            else askedAt = java.time.Instant.now()
+                        }
+                    },
+                    Modifier.weight(1f), enabled = !waiting && !actions.busy,
+                )
+                if (loc != null && loc.hasFix) SoftButton("روی نقشه", {
+                    val label = android.net.Uri.encode(d.name)
+                    val geo = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("geo:${loc.lat},${loc.lon}?q=${loc.lat},${loc.lon}($label)"),
+                    )
+                    val web = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lon}"),
+                    )
+                    runCatching { ctx.startActivity(geo) }.onFailure { runCatching { ctx.startActivity(web) } }
+                }, Modifier.weight(1f))
+            }
+        }
+    }
 }

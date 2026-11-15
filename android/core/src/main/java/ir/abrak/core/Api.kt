@@ -125,6 +125,7 @@ private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject 
         is String -> put(k, v)
         is Int -> put(k, v)
         is Long -> put(k, v)
+        is Double -> put(k, v)
         is Boolean -> put(k, v)
         is JsonElement -> put(k, v)
         else -> error("unsupported $v")
@@ -197,6 +198,7 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
 
     suspend fun pairing(id: String): PairingCode = post("/api/v1/children/$id/pairing", null, PairingCode.serializer())
     suspend fun deleteDevice(id: String) = send("DELETE", "/api/v1/devices/$id", null)
+    suspend fun locate(childId: String): LocateReply = post("/api/v1/children/$childId/locate", null, LocateReply.serializer())
     suspend fun updateDevice(id: String): DeviceUpdateReply =
         post("/api/v1/devices/$id/update", null, DeviceUpdateReply.serializer())
     suspend fun approve(requestId: String, minutes: Int): TimeRequest =
@@ -234,6 +236,11 @@ class DeviceApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     suspend fun sendPhoto(jpeg: ByteArray, caption: String = ""): ChatMessage =
         postBytes("/api/v1/device/photos?text=${enc(caption)}", jpeg, "image/jpeg", ChatMessage.serializer())
     suspend fun photo(photoId: String): ByteArray = getBytes("/api/v1/device/photos/$photoId")
+    suspend fun sendLocation(lat: Double, lon: Double, accuracyM: Double, provider: String, timeMs: Long) = send(
+        "POST", "/api/v1/device/location",
+        obj("lat" to lat, "lon" to lon, "accuracy_m" to accuracyM, "provider" to provider, "time" to timeMs),
+    )
+    suspend fun sendLocationError(reason: String) = send("POST", "/api/v1/device/location", obj("error" to reason))
 
     fun deviceEvents(): Flow<ServerEvent> = events("/api/v1/device/events")
 }

@@ -93,6 +93,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/children/{id}/usage", s.parent(s.handleUsage))
 	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
 	m.HandleFunc("POST /api/v1/devices/{id}/update", s.parent(s.handleUpdateDevice))
+	m.HandleFunc("POST /api/v1/children/{id}/locate", s.parent(s.handleLocate))
 	m.HandleFunc("GET /api/v1/requests", s.parent(s.handleListRequests))
 	m.HandleFunc("POST /api/v1/requests/{id}/approve", s.parent(s.handleDecide(true)))
 	m.HandleFunc("POST /api/v1/requests/{id}/deny", s.parent(s.handleDecide(false)))
@@ -112,6 +113,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/device/messages", s.device(s.handleDeviceSend))
 	m.HandleFunc("POST /api/v1/device/messages/read", s.device(s.handleDeviceRead))
 	m.HandleFunc("POST /api/v1/device/photos", s.device(s.handleDevicePhoto))
+	m.HandleFunc("POST /api/v1/device/location", s.device(s.handleDeviceLocation))
 	m.HandleFunc("GET /api/v1/device/photos/{photo}", s.device(s.handleDeviceGetPhoto))
 
 	// Updates (public; the index is signed and files are content-addressed).
