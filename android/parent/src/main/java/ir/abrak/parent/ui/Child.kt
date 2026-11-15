@@ -38,6 +38,7 @@ import ir.abrak.core.ChildDetail
 import ir.abrak.core.DeviceSummary
 import ir.abrak.core.Fa
 import ir.abrak.core.PairingCode
+import ir.abrak.core.isTv
 import ir.abrak.parent.Format
 import ir.abrak.parent.ParentApp
 import ir.abrak.parent.R
@@ -82,17 +83,20 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
     LaunchedEffect(id) { load() }
 
     val d = details[id]
+    val tv = d?.isTv == true
+    // What the profile runs on, for the wording: "گوشی" or "تلویزیون".
+    val thing = if (tv) "تلویزیون" else "گوشی"
     Column(Modifier.fillMaxSize()) {
         val dev = d?.devices?.firstOrNull()
         val subtitle = listOfNotNull(
-            d?.let { Format.age(it.birthYear) }?.let { "${Fa.num(it)} ساله" },
+            d?.takeIf { !tv }?.let { Format.age(it.birthYear) }?.let { "${Fa.num(it)} ساله" },
             dev?.model?.ifBlank { null },
             dev?.let { Format.deviceMode(it.mode) },
         ).joinToString(" · ").ifEmpty { null }
         TopBar(d?.name ?: "", back, subtitle) {
             if (d != null) {
                 when {
-                    d.devices.isEmpty() -> Chip("بدون گوشی", Palette.OrangeText, Palette.OrangeSoft)
+                    d.devices.isEmpty() -> Chip(if (tv) "وصل نشده" else "بدون گوشی", Palette.OrangeText, Palette.OrangeSoft)
                     d.devices.any { it.online } -> Chip("آنلاین", Palette.GreenText, Palette.GreenSoft)
                     else -> Chip("آفلاین", Palette.Sub, Color.White)
                 }
@@ -151,18 +155,23 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile(R.drawable.ic_lock, "قفل فوری", d.locked, Modifier.weight(1f), !actions.busy) {
                     val on = !d.locked
-                    actions.run(if (on) "گوشی قفل شد" else "قفل برداشته شد") { app.call { it.lock(id, on) }; load() }
+                    actions.run(if (on) "$thing قفل شد" else "قفل برداشته شد") { app.call { it.lock(id, on) }; load() }
                 }
                 Tile(R.drawable.ic_wifi, "قطع نت", d.internetBlocked, Modifier.weight(1f), !actions.busy) {
                     val on = !d.internetBlocked
-                    actions.run(if (on) "اینترنت گوشی قطع شد" else "اینترنت گوشی وصل شد") { app.call { it.internet(id, on) }; load() }
+                    actions.run(if (on) "اینترنت $thing قطع شد" else "اینترنت $thing وصل شد") { app.call { it.internet(id, on) }; load() }
                 }
-                Tile(R.drawable.ic_shield, "قفل کامل", d.fullLock, Modifier.weight(1f), !actions.busy) {
-                    if (d.fullLock) actions.run("قفل کامل برداشته شد") { app.call { it.fullLock(id, false) }; load() }
-                    else confirmFull = true
+                // A TV has no chat and nothing to keep open: the plain lock is the whole lock.
+                if (!tv) {
+                    Tile(R.drawable.ic_shield, "قفل کامل", d.fullLock, Modifier.weight(1f), !actions.busy) {
+                        if (d.fullLock) actions.run("قفل کامل برداشته شد") { app.call { it.fullLock(id, false) }; load() }
+                        else confirmFull = true
+                    }
+                    Tile(R.drawable.ic_chat, "پیام‌ها", false, Modifier.weight(1f), badge = d.unreadMessages) { go(Screen.Chat(id)) }
                 }
-                Tile(R.drawable.ic_chat, "پیام‌ها", false, Modifier.weight(1f), badge = d.unreadMessages) { go(Screen.Chat(id)) }
             }
+
+            if (!tv && d.devices.isNotEmpty()) LocationCard(app, d)
 
             val labels = appLabels(d)
             CardBox(Modifier.fillMaxWidth()) {
@@ -194,18 +203,19 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
                 }
             }
 
-            SectionTitle("گوشی‌ها")
+            SectionTitle(if (tv) "اتصال تلویزیون" else "گوشی‌ها")
             if (d.devices.isEmpty()) {
                 Text(
-                    "ابرک را روی گوشی ${d.name} نصب کنید، بعد این‌جا کد اتصال بگیرید و در ابرک وارد کنید.",
+                    if (tv) "ابرک را روی تلویزیون نصب کنید (راهنمای نصب تلویزیون)، بعد این‌جا کد اتصال بگیرید و در ابرک وارد کنید."
+                    else "ابرک را روی گوشی ${d.name} نصب کنید، بعد این‌جا کد اتصال بگیرید و در ابرک وارد کنید.",
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            for (device in d.devices) DeviceCard(device, labels) { unpair = device }
+            for (device in d.devices) DeviceCard(device, labels, thing) { unpair = device }
             val newCode = { actions.run { pairing = app.call { it.pairing(id) } } }
             if (d.devices.isEmpty()) PrimaryButton("گرفتن کد اتصال", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
-            else SoftButton("اتصال یک گوشی دیگر", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
-            TextButton({ edit = true }, Modifier.fillMaxWidth()) { Text("ویرایش نام و سال تولد", color = Palette.Indigo) }
+            else if (!tv) SoftButton("اتصال یک گوشی دیگر", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
+            if (!tv) TextButton({ edit = true }, Modifier.fillMaxWidth()) { Text("ویرایش نام و سال تولد", color = Palette.Indigo) }
         }
     }
 
@@ -220,7 +230,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             load()
         }
     }
-    pairing?.let { PairingDialog(it) { pairing = null } }
+    pairing?.let { PairingDialog(it, tv) { pairing = null } }
     if (confirmFull && d != null) {
         val contacts = d.rules.contacts
         AlertDialog(
@@ -249,17 +259,17 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
         )
     }
     unpair?.let { device ->
-        val phone = device.model.ifBlank { "گوشی" }
+        val phone = device.model.ifBlank { thing }
         val child = d?.name.orEmpty()
         val close = { unpair = null; unpairSure = false }
         if (!unpairSure) AlertDialog(
             onDismissRequest = close,
-            title = { Text("حذف اتصال گوشی $child؟") },
+            title = { Text(if (tv) "حذف اتصال $child؟" else "حذف اتصال گوشی $child؟") },
             text = {
                 Text(
                     "با این کار «$phone» از خانواده جدا می‌شود و همان لحظه آزاد می‌شود:\n" +
                         "• محدودیت زمان، قفل‌ها و قوانین اپ‌ها برداشته می‌شوند.\n" +
-                        "• دیگر مصرف، پیام و هشدار این گوشی را نمی‌بینید.\n" +
+                        "• دیگر مصرف، پیام و هشدار این $thing را نمی‌بینید.\n" +
                         "• برای برگرداندن، باید در ابرک دوباره کد اتصال تازه وارد کنید.\n\n" +
                         "اگر فقط می‌خواهید کمی آزاد باشد، به‌جای این کار وقت اضافه بدهید یا قفل را بردارید.",
                 )
@@ -269,11 +279,11 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
         ) else AlertDialog(
             onDismissRequest = close,
             title = { Text("مطمئنید؟") },
-            text = { Text("اتصال «$phone» برای همیشه حذف می‌شود و گوشی $child بی‌محدودیت می‌شود. این کار برگشت ندارد.") },
+            text = { Text("اتصال «$phone» برای همیشه حذف می‌شود و ${if (tv) child else "گوشی $child"} بی‌محدودیت می‌شود. این کار برگشت ندارد.") },
             confirmButton = {
                 TextButton({
                     close()
-                    actions.run("اتصال گوشی $child حذف شد") { app.call { it.deleteDevice(device.id) }; load(); app.refresh() }
+                    actions.run(if (tv) "اتصال $child حذف شد" else "اتصال گوشی $child حذف شد") { app.call { it.deleteDevice(device.id) }; load(); app.refresh() }
                 }) { Text("بله، حذف کن", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(close) { Text("نه، بماند") } },
@@ -281,10 +291,13 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
     }
 }
 
-private fun syncLine(d: ChildDetail): String = when {
-    d.devices.isEmpty() -> "هنوز گوشی‌ای وصل نیست"
-    d.devices.all { it.policyApplied } -> "همگام با گوشی ${d.name}"
-    else -> "در راه گوشی ${d.name}…"
+private fun syncLine(d: ChildDetail): String {
+    val where = if (d.isTv) d.name else "گوشی ${d.name}"
+    return when {
+        d.devices.isEmpty() -> if (d.isTv) "هنوز وصل نیست" else "هنوز گوشی‌ای وصل نیست"
+        d.devices.all { it.policyApplied } -> "همگام با $where"
+        else -> "در راه $where…"
+    }
 }
 
 @Composable
@@ -298,28 +311,28 @@ private fun AdjustButton(text: String, bg: Color, fg: Color, modifier: Modifier,
 }
 
 @Composable
-private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, onUnpair: () -> Unit) {
+private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, thing: String, onUnpair: () -> Unit) {
     CardBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(dev.model.ifBlank { "گوشی" }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(dev.model.ifBlank { thing }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (dev.online) Chip("آنلاین", Palette.GreenText, Palette.GreenSoft) else Chip("آفلاین", Palette.Sub, Palette.Ground)
             }
             val facts = buildList {
                 add(Format.deviceMode(dev.mode))
-                if (dev.battery >= 0) add("باتری ${Fa.num(dev.battery)}٪")
+                if (dev.battery in 0..100 && thing == "گوشی") add("باتری ${Fa.num(dev.battery)}٪")
                 if (!dev.online) add("آخرین ارتباط: ${Format.ago(dev.lastSeen)}")
                 if (dev.online && dev.foreground.isNotBlank()) add("الان: ${labels[dev.foreground] ?: dev.foreground.substringAfterLast('.')}")
             }
             Text(facts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (dev.mode != "full") {
-                Text("در حالت سبک، فرزند می‌تواند ابرک را حذف یا متوقف کند؛ در آن صورت هشدار می‌گیرید.", style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText)
+                Text("در حالت سبک، می‌شود ابرک را حذف یا متوقف کرد؛ در آن صورت هشدار می‌گیرید.", style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText)
             }
             if (!dev.permissionsOk) {
-                Text("یکی از دسترسی‌های ابرک روی این گوشی خاموش است؛ قوانین کامل اجرا نمی‌شوند.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                Text("یکی از دسترسی‌های ابرک روی این $thing خاموش است؛ قوانین کامل اجرا نمی‌شوند.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
             Text(
-                if (dev.policyApplied) "آخرین تغییرها روی گوشی اعمال شده" else "آخرین تغییرها هنوز به گوشی نرسیده",
+                if (dev.policyApplied) "آخرین تغییرها روی $thing اعمال شده" else "آخرین تغییرها هنوز به $thing نرسیده",
                 style = MaterialTheme.typography.bodyMedium, color = if (dev.policyApplied) Palette.GreenText else Palette.OrangeText,
             )
             TextButton(onUnpair) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
@@ -328,7 +341,7 @@ private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, onUnpair
 }
 
 @Composable
-private fun PairingDialog(code: PairingCode, onDone: () -> Unit) {
+private fun PairingDialog(code: PairingCode, tv: Boolean, onDone: () -> Unit) {
     var left by remember { mutableStateOf(Format.minutesUntil(code.expires)) }
     LaunchedEffect(code) {
         while (true) {
@@ -344,7 +357,7 @@ private fun PairingDialog(code: PairingCode, onDone: () -> Unit) {
                 // No grouping space: in right-to-left text two digit groups would swap places.
                 Text(Fa.digits(code.code), style = MaterialTheme.typography.displayLarge.copy(letterSpacing = 6.sp), textAlign = TextAlign.Center)
                 Text(
-                    if (left > 0) "این کد را در ابرک، روی گوشی فرزندتان وارد کنید. تا ${Fa.num(left)} دقیقه‌ی دیگر معتبر است."
+                    if (left > 0) "این کد را در ابرک، روی ${if (tv) "تلویزیون" else "گوشی فرزندتان"} وارد کنید. تا ${Fa.num(left)} دقیقه‌ی دیگر معتبر است."
                     else "این کد منقضی شده است. کد تازه بگیرید.",
                     style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
                 )
@@ -405,4 +418,77 @@ private fun CustomAdjustDialog(onDismiss: () -> Unit, onApply: (Int) -> Unit) {
         confirmButton = { TextButton({ onApply(if (add) minutes else -minutes) }) { Text("اعمال") } },
         dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
     )
+}
+
+/**
+ * "Where is it now?": asks the phone for one fresh position and shows the
+ * last one with its age and accuracy; "show on map" hands it to whatever map
+ * app is installed (Neshan, Balad, Google Maps…).
+ */
+@Composable
+private fun LocationCard(app: ParentApp, d: ChildDetail) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val actions = rememberActions()
+    val loc = d.devices.mapNotNull { it.location }.maxByOrNull { it.checked }
+    var askedAt by remember { mutableStateOf<java.time.Instant?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val answered = askedAt?.let { a -> loc?.let { Format.parseTime(it.checked) }?.let { !it.isBefore(a.minusSeconds(5)) } } == true
+    val waiting = askedAt != null && !answered
+    LaunchedEffect(askedAt) {
+        val a = askedAt ?: return@LaunchedEffect
+        delay(50_000)
+        if (askedAt == a) {
+            askedAt = null
+            note = "گوشی جواب نداد؛ شاید خاموش است یا اینترنت ندارد."
+        }
+    }
+    LaunchedEffect(answered) { if (answered) askedAt = null }
+
+    CardBox(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("کجاست؟", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold))
+            if (loc != null && loc.hasFix) {
+                val acc = loc.accuracyM.toInt().coerceAtLeast(1)
+                Text(
+                    "آخرین موقعیت: ${Format.ago(loc.at)} · دقت حدود ${Fa.num(acc)} متر",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (!waiting) {
+                Text("هنوز موقعیتی گرفته نشده.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val err = when (loc?.error) {
+                "permission" -> "ابرک اجازه‌ی مکان ندارد. در حالت سبک باید روی گوشی، در تنظیمات ابرک، دسترسی مکان را «همیشه» بدهید."
+                "off" -> "مکان‌یاب گوشی خاموش است."
+                "nofix" -> "گوشی الان نتوانست موقعیتش را پیدا کند" + if (loc?.hasFix == true) "؛ موقعیت بالا مربوط به قبل است." else "."
+                else -> null
+            }
+            if (!waiting) (err ?: note)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.OrangeText) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(
+                    if (waiting) "در حال پیدا کردن…" else "الان کجاست؟",
+                    {
+                        note = null
+                        actions.run {
+                            val r = app.call { it.locate(d.id) }
+                            if (!r.online) note = "گوشی الان وصل نیست؛ وقتی وصل شد دوباره بزنید."
+                            else askedAt = java.time.Instant.now()
+                        }
+                    },
+                    Modifier.weight(1f), enabled = !waiting && !actions.busy,
+                )
+                if (loc != null && loc.hasFix) SoftButton("روی نقشه", {
+                    val label = android.net.Uri.encode(d.name)
+                    val geo = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("geo:${loc.lat},${loc.lon}?q=${loc.lat},${loc.lon}($label)"),
+                    )
+                    val web = android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lon}"),
+                    )
+                    runCatching { ctx.startActivity(geo) }.onFailure { runCatching { ctx.startActivity(web) } }
+                }, Modifier.weight(1f))
+            }
+        }
+    }
 }

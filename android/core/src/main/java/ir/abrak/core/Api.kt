@@ -51,6 +51,33 @@ open class ApiClient(private val server: ServerConfig, private val token: String
             }
         }
 
+    /** Uploads raw bytes (a picture) and decodes the JSON answer. */
+    protected suspend fun <T> postBytes(path: String, bytes: ByteArray, mime: String, ser: KSerializer<T>): T =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(server.url + path).post(bytes.toRequestBody(mime.toMediaType())).apply {
+                token?.let { header("Authorization", "Bearer $it") }
+            }.build()
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val msg = runCatching { AbrakJson.decodeFromString(ErrorBody.serializer(), text).error }.getOrNull()
+                    throw ApiException(resp.code, msg?.ifBlank { null } ?: "HTTP ${resp.code}")
+                }
+                AbrakJson.decodeFromString(ser, text)
+            }
+        }
+
+    /** Downloads raw bytes (a picture). */
+    protected suspend fun getBytes(path: String): ByteArray = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(server.url + path).get().apply {
+            token?.let { header("Authorization", "Bearer $it") }
+        }.build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw ApiException(resp.code, "HTTP ${resp.code}")
+            resp.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
     protected suspend fun <T> get(path: String, ser: KSerializer<T>): T = call("GET", path, null, ser)!!
     protected suspend fun <T> post(path: String, body: JsonElement?, ser: KSerializer<T>): T = call("POST", path, body, ser)!!
     protected suspend fun send(method: String, path: String, body: JsonElement?) {
@@ -90,12 +117,15 @@ open class ApiClient(private val server: ServerConfig, private val token: String
     }.flowOn(Dispatchers.IO)
 }
 
+private fun enc(s: String): String = java.net.URLEncoder.encode(s.trim(), "UTF-8")
+
 private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject {
     for ((k, v) in pairs) when (v) {
         null -> {}
         is String -> put(k, v)
         is Int -> put(k, v)
         is Long -> put(k, v)
+        is Double -> put(k, v)
         is Boolean -> put(k, v)
         is JsonElement -> put(k, v)
         else -> error("unsupported $v")
@@ -125,8 +155,12 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
 
     /** Server owner only: installs the newer server and restarts it (a short disconnect follows). */
     suspend fun updateServer() = send("POST", "/api/v1/server/update", null)
-    suspend fun createChild(name: String, birthYear: Int, dailyLimitMin: Int): ChildSummary =
-        post("/api/v1/children", obj("name" to name, "birth_year" to birthYear, "daily_limit_min" to dailyLimitMin), ChildSummary.serializer())
+    suspend fun createChild(name: String, birthYear: Int, dailyLimitMin: Int, kind: String = ""): ChildSummary =
+        post(
+            "/api/v1/children",
+            obj("name" to name, "birth_year" to birthYear, "daily_limit_min" to dailyLimitMin, "kind" to kind),
+            ChildSummary.serializer(),
+        )
 
     suspend fun child(id: String): ChildDetail = get("/api/v1/children/$id", ChildDetail.serializer())
     suspend fun updateChild(id: String, name: String? = null, birthYear: Int? = null): ChildSummary =
@@ -158,9 +192,13 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
         post("/api/v1/children/$childId/messages", obj("text" to text), ChatMessage.serializer())
 
     suspend fun readMessages(childId: String) = send("POST", "/api/v1/children/$childId/messages/read", null)
+    suspend fun sendPhoto(childId: String, jpeg: ByteArray, caption: String = ""): ChatMessage =
+        postBytes("/api/v1/children/$childId/photos?text=${enc(caption)}", jpeg, "image/jpeg", ChatMessage.serializer())
+    suspend fun photo(childId: String, photoId: String): ByteArray = getBytes("/api/v1/children/$childId/photos/$photoId")
 
     suspend fun pairing(id: String): PairingCode = post("/api/v1/children/$id/pairing", null, PairingCode.serializer())
     suspend fun deleteDevice(id: String) = send("DELETE", "/api/v1/devices/$id", null)
+    suspend fun locate(childId: String): LocateReply = post("/api/v1/children/$childId/locate", null, LocateReply.serializer())
     suspend fun updateDevice(id: String): DeviceUpdateReply =
         post("/api/v1/devices/$id/update", null, DeviceUpdateReply.serializer())
     suspend fun approve(requestId: String, minutes: Int): TimeRequest =
@@ -195,6 +233,14 @@ class DeviceApi(server: ServerConfig, token: String?) : ApiClient(server, token)
         post("/api/v1/device/messages", obj("text" to text), ChatMessage.serializer())
 
     suspend fun readMessages() = send("POST", "/api/v1/device/messages/read", null)
+    suspend fun sendPhoto(jpeg: ByteArray, caption: String = ""): ChatMessage =
+        postBytes("/api/v1/device/photos?text=${enc(caption)}", jpeg, "image/jpeg", ChatMessage.serializer())
+    suspend fun photo(photoId: String): ByteArray = getBytes("/api/v1/device/photos/$photoId")
+    suspend fun sendLocation(lat: Double, lon: Double, accuracyM: Double, provider: String, timeMs: Long) = send(
+        "POST", "/api/v1/device/location",
+        obj("lat" to lat, "lon" to lon, "accuracy_m" to accuracyM, "provider" to provider, "time" to timeMs),
+    )
+    suspend fun sendLocationError(reason: String) = send("POST", "/api/v1/device/location", obj("error" to reason))
 
     fun deviceEvents(): Flow<ServerEvent> = events("/api/v1/device/events")
 }

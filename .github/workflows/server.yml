@@ -48,7 +48,7 @@ jobs:
   # کودک‌بان → تنظیمات → سرور. Same secrets as the app updates.
   publish:
     needs: test-and-build
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: publish-updates
     env:

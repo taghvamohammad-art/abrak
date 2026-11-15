@@ -79,7 +79,7 @@ func main() {
 
 	srv := api.New(api.Config{
 		DefaultTimezone: env("ABRAK_TIMEZONE", "Asia/Tehran"), OfflineAfter: offline,
-		VersionName: version, VersionCode: myCode, DataDir: data,
+		VersionName: version, VersionCode: myCode, DataDir: data, PhotoDir: filepath.Join(data, "photos"),
 	}, st, mirror)
 	code, err := srv.EnsureSetupCode()
 	if err != nil {

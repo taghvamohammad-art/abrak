@@ -19,6 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import ir.abrak.core.ApiException
 import ir.abrak.core.Fa
+import ir.abrak.core.preview
 import ir.abrak.parent.ui.MainActivity
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
@@ -113,7 +114,7 @@ object Notifier {
             keep += unread.map { it.id }
             val fresh = unread.filter { it.id !in seenMsg }
             if (fresh.isEmpty() || app.openChat == c.id) continue
-            val text = if (unread.size == 1) unread.last().text else "${unread.last().text}\n(${Fa.num(unread.size)} پیام خوانده‌نشده)"
+            val text = if (unread.size == 1) unread.last().preview else "${unread.last().preview}\n(${Fa.num(unread.size)} پیام خوانده‌نشده)"
             show(app, "msg-" + c.id, CH_MESSAGES, "پیام از ${c.name}", text, chatChild = c.id)
         }
         app.store.seenMessages = keep

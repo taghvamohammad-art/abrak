@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.kid.KidApp
 import ir.abrak.kid.enforce.LockReason
-import ir.abrak.kid.enforce.pinsPhone
+import ir.abrak.kid.enforce.pins
 import ir.abrak.core.Fa
 import ir.abrak.ui.AbrakLook
 import ir.abrak.ui.AbrakTheme
@@ -64,12 +64,15 @@ class KioskActivity : ComponentActivity() {
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
             val reason = state.decision?.lockReason
-            val active = reason.pinsPhone || (state.decision == null && state.policy?.rules?.fullLock == true)
+            val active = reason.pins(app.isTv) || (state.decision == null && state.policy?.rules?.fullLock == true)
             LaunchedEffect(active) { if (!active && state.decision != null) leave() }
             val kid = MainActivity.lookFor(state) == AbrakLook.KID
             val name = state.policy?.childName.orEmpty()
             val contacts = state.policy?.rules?.contacts.orEmpty()
-            if (reason == LockReason.SLEEP) {
+            if (app.isTv) {
+                // One big-screen page for every TV lock (bedtime included).
+                TvLockPage(app, reason, state)
+            } else if (reason == LockReason.SLEEP) {
                 // Bedtime looks the same for every age: the sleepy night sky.
                 AbrakTheme(AbrakLook.KID) { Bedtime(name, state.decision?.scheduleEnd, contacts) }
             } else {
@@ -87,7 +90,7 @@ class KioskActivity : ComponentActivity() {
     /** Pins only when the device owner allows it; otherwise Android would ask the child. */
     private fun pin() {
         if (!app.admin.canPin) return
-        if (!app.state.value.decision?.lockReason.pinsPhone && app.store.policy?.rules?.fullLock != true) return
+        if (!app.state.value.decision?.lockReason.pins(app.isTv) && app.store.policy?.rules?.fullLock != true) return
         runCatching { startLockTask() }.onFailure { Log.w("AbrakKiosk", "startLockTask: ${it.message}") }
     }
 

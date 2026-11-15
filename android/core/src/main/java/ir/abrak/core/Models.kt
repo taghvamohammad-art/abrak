@@ -62,16 +62,29 @@ data class ChatMessage(
     /** "child" or "parent" */
     val from: String,
     val author: String = "",
-    val text: String,
+    /** The text, or a picture's optional caption. */
+    val text: String = "",
+    /** Id of an attached picture; empty for a plain text. */
+    val photo: String = "",
     val created: String = "",
     val read: Boolean = false,
 )
+
+/** One line for notifications and pop-ups: "📷 عکس" for a picture without caption. */
+val ChatMessage.preview: String
+    get() = when {
+        photo.isEmpty() -> text
+        text.isBlank() -> "📷 عکس"
+        else -> "📷 $text"
+    }
 
 @Serializable
 data class Policy(
     val version: Long,
     @SerialName("child_name") val childName: String = "",
     @SerialName("birth_year") val birthYear: Int = 0,
+    /** "tv" when this device is the family TV. */
+    val kind: String = "",
     val timezone: String = "Asia/Tehran",
     val date: String,
     @SerialName("today_extra_min") val todayExtraMin: Int = 0,
@@ -96,13 +109,35 @@ data class DeviceSummary(
     @SerialName("permissions_ok") val permissionsOk: Boolean = true,
     @SerialName("app_version") val appVersion: Int = 0,
     val labels: Map<String, String> = emptyMap(),
+    /** Last answer to "where is it now?". */
+    val location: DeviceLocation? = null,
 )
+
+@Serializable
+data class DeviceLocation(
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    @SerialName("accuracy_m") val accuracyM: Double = 0.0,
+    val provider: String = "",
+    val at: String = "",
+    /** When the phone last answered, with a fix or not. */
+    val checked: String = "",
+    /** "permission", "off" or "nofix" when the last try failed (lat/lon then are the previous fix, if any). */
+    val error: String = "",
+) {
+    val hasFix: Boolean get() = lat != 0.0 || lon != 0.0
+}
+
+@Serializable
+data class LocateReply(val online: Boolean = false, val devices: Int = 0)
 
 @Serializable
 data class ChildSummary(
     val id: String,
     val name: String,
     @SerialName("birth_year") val birthYear: Int = 0,
+    /** "tv" for a shared TV, empty for a child. */
+    val kind: String = "",
     @SerialName("limit_min") val limitMin: Int = 0,
     @SerialName("used_min") val usedMin: Int = 0,
     @SerialName("remaining_min") val remainingMin: Int = 0,
@@ -126,6 +161,8 @@ data class ChildDetail(
     val id: String,
     val name: String,
     @SerialName("birth_year") val birthYear: Int = 0,
+    /** "tv" for a shared TV, empty for a child. */
+    val kind: String = "",
     @SerialName("limit_min") val limitMin: Int = 0,
     @SerialName("used_min") val usedMin: Int = 0,
     @SerialName("remaining_min") val remainingMin: Int = 0,
@@ -301,3 +338,8 @@ data class UpdateIndex(
     @SerialName("issued_at") val issuedAt: Long,
     val apps: Map<String, UpdateRelease> = emptyMap(),
 )
+
+const val KIND_TV = "tv"
+val ChildSummary.isTv get() = kind == KIND_TV
+val ChildDetail.isTv get() = kind == KIND_TV
+val Policy.isTv get() = kind == KIND_TV

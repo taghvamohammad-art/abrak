@@ -32,6 +32,7 @@ type Policy struct {
 	Version       int64       `json:"version"`
 	ChildName     string      `json:"child_name"`
 	BirthYear     int         `json:"birth_year,omitempty"` // lets the phone pick the kid or teen theme
+	Kind          string      `json:"kind,omitempty"`       // "tv" for a shared TV
 	Timezone      string      `json:"timezone"`
 	Date          string      `json:"date"`            // the date TodayExtraMin applies to
 	TodayExtraMin int         `json:"today_extra_min"` // added to daily limit on Date only
@@ -52,6 +53,7 @@ func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
 		Version:        c.PolicyVer,
 		ChildName:      c.Name,
 		BirthYear:      c.BirthYear,
+		Kind:           c.Kind,
 		Timezone:       tz,
 		Date:           day,
 		TodayExtraMin:  c.Adjust[day],
@@ -78,6 +80,7 @@ type ChildSummary struct {
 	ID            string          `json:"id"`
 	Name          string          `json:"name"`
 	BirthYear     int             `json:"birth_year,omitempty"`
+	Kind          string          `json:"kind,omitempty"`
 	LimitMin      int             `json:"limit_min"` // daily limit + today's adjustment
 	UsedMin       int             `json:"used_min"`
 	RemainingMin  int             `json:"remaining_min"`
@@ -110,6 +113,7 @@ type DeviceSummary struct {
 	Permissions bool              `json:"permissions_ok"`
 	AppVersion  int               `json:"app_version"`
 	Labels      map[string]string `json:"labels,omitempty"`
+	Location    *model.Location   `json:"location,omitempty"`
 }
 
 func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
@@ -123,7 +127,7 @@ func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
 		used = u.UsedMin
 	}
 	sum := ChildSummary{
-		ID: c.ID, Name: c.Name, BirthYear: c.BirthYear,
+		ID: c.ID, Name: c.Name, BirthYear: c.BirthYear, Kind: c.Kind,
 		LimitMin: limit, UsedMin: used, RemainingMin: max(0, limit-used),
 		Locked: c.Rules.Locked, InternetOff: c.Rules.InternetBlocked, FullLock: c.Rules.FullLock,
 		PolicyVersion: c.PolicyVer, Devices: []DeviceSummary{},
@@ -147,6 +151,7 @@ func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
 			Permissions: d.Status.PermissionsOK,
 			AppVersion:  d.Status.AppVersion,
 			Labels:      d.Status.Labels,
+			Location:    d.Location,
 		})
 	}
 	sort.Slice(sum.Devices, func(i, j int) bool { return sum.Devices[i].ID < sum.Devices[j].ID })

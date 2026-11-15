@@ -433,3 +433,45 @@ func TestDeniedRequestClosesTheDay(t *testing.T) {
 	}
 	e.do("POST", "/api/v1/device/requests", dtok, map[string]any{"minutes": 15}, 201, nil)
 }
+
+// A shared TV is a profile of kind "tv" with its own defaults.
+func TestTVProfile(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, _, _ := e.setupFamily()
+	e.do("POST", "/api/v1/children", ptok, map[string]any{"name": "x", "kind": "fridge"}, 400, nil)
+	var tv ChildSummary
+	e.do("POST", "/api/v1/children", ptok, map[string]any{"name": "تلویزیون", "kind": "tv"}, 201, &tv)
+	if tv.Kind != "tv" {
+		t.Fatalf("summary kind %q", tv.Kind)
+	}
+	var pr struct{ Code string }
+	e.do("POST", "/api/v1/children/"+tv.ID+"/pairing", ptok, nil, 200, &pr)
+	var pair struct{ Policy Policy }
+	e.do("POST", "/api/v1/device/pair", "", map[string]any{"code": pr.Code, "model": "BRAVIA 4K VH22", "android_sdk": 31, "mode": "full"}, 200, &pair)
+	if pair.Policy.Kind != "tv" || pair.Policy.Rules.DailyLimitMin != 120 || len(pair.Policy.Rules.Apps) != 0 {
+		t.Fatalf("tv policy %+v", pair.Policy)
+	}
+}
+
+// "Where is it now?": the parent asks, the phone answers, the summary shows it.
+func TestLocate(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, dtok, _ := e.setupFamily()
+	var r map[string]any
+	e.do("POST", "/api/v1/children/"+cid+"/locate", ptok, nil, 202, &r)
+	if r["devices"].(float64) != 1 {
+		t.Fatalf("locate reply %v", r)
+	}
+	e.do("POST", "/api/v1/device/location", dtok, map[string]any{"lat": 91, "lon": 0}, 400, nil)
+	e.do("POST", "/api/v1/device/location", dtok, map[string]any{
+		"lat": 35.7, "lon": 51.4, "accuracy_m": 12, "provider": "gps", "time": e.clk.Now().UnixMilli(),
+	}, 204, nil)
+	// A later failure keeps the last good position, flagged.
+	e.do("POST", "/api/v1/device/location", dtok, map[string]any{"error": "off"}, 204, nil)
+	var c ChildSummary
+	e.do("GET", "/api/v1/children/"+cid, ptok, nil, 200, &c)
+	loc := c.Devices[0].Location
+	if loc == nil || loc.Lat != 35.7 || loc.AccuracyM != 12 || loc.Error != "off" {
+		t.Fatalf("location %+v", loc)
+	}
+}

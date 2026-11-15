@@ -1,5 +1,6 @@
 package ir.abrak.kid.enforce
 
+import ir.abrak.kid.detectTv
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
     private var lastLockShown = 0L
     private var lastKioskShown = 0L
     private var kiosk: Boolean? = null
+    private val tv = ctx.detectTv()
 
     fun apply(d: Decision, foreground: String?) {
         if (admin.isOwner) {
@@ -33,7 +35,7 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
         }
         applyInternet(d.internetBlocked)
 
-        val full = d.lockReason.pinsPhone
+        val full = d.lockReason.pins(tv)
         if (kiosk != full) {
             kiosk = full
             admin.setKiosk(full)

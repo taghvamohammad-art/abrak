@@ -1,11 +1,13 @@
 package ir.abrak.kid
 
+import ir.abrak.core.preview
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import ir.abrak.core.ApiException
@@ -41,6 +43,8 @@ data class KidState(
     val usageAccess: Boolean = false,
     val online: Boolean = false,
     val appLabels: Map<String, String> = emptyMap(),
+    /** Minutes per app today (the TV home lists the top ones). */
+    val todayApps: Map<String, Int> = emptyMap(),
 )
 
 /** Application singleton: wiring plus the evaluate → enforce → report cycle. */
@@ -53,6 +57,9 @@ class KidApp : Application() {
     lateinit var tracker: UsageTracker
     lateinit var enforcer: Enforcer
     lateinit var updater: Updater
+
+    /** Running on Android TV: big-screen pages, whole-screen locks. */
+    val isTv: Boolean by lazy { detectTv() }
 
     private val _state = MutableStateFlow(KidState())
     val state: StateFlow<KidState> = _state
@@ -121,7 +128,9 @@ class KidApp : Application() {
         }
         // Fail closed: without usage access we can't count, so treat time as used up.
         // (A full lock doesn't need counting and keeps its own screen.)
-        if (!access && d.lockReason == null) {
+        // On a TV a lock covers the whole screen, which would also hide the
+        // settings needed to fix this; there the parent is alerted instead.
+        if (!access && d.lockReason == null && !isTv) {
             d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials))
         }
 
@@ -131,6 +140,7 @@ class KidApp : Application() {
         _state.value = KidState(
             paired = true, policy = policy, decision = d, ownerMode = owner, usageAccess = access,
             online = _state.value.online, appLabels = apps.associate { it.pkg to it.label },
+            todayApps = usage.minutes,
         )
         d
     }
@@ -332,6 +342,47 @@ class KidApp : Application() {
         _messages.value = _messages.value + m
     }
 
+    private val locating = Mutex()
+
+    /** A parent asked "where is it now?": answer with one fresh position, or why not. */
+    suspend fun answerLocate() {
+        if (!locating.tryLock()) return
+        try {
+            val api = api() ?: return
+            admin.prepareLocation()
+            val fine = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val coarse = checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!fine && !coarse) {
+                runCatching { api.sendLocationError("permission") }
+                return
+            }
+            val lm = getSystemService(android.location.LocationManager::class.java)
+            val on = lm != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || lm.isLocationEnabled)
+            if (!on) {
+                runCatching { api.sendLocationError("off") }
+                return
+            }
+            val fix = ir.abrak.kid.enforce.Locator.current(this)
+            runCatching {
+                if (fix == null) api.sendLocationError("nofix")
+                else api.sendLocation(fix.latitude, fix.longitude, fix.accuracy.toDouble(), fix.provider.orEmpty(), fix.time)
+            }
+        } finally {
+            locating.unlock()
+        }
+    }
+
+    /** Sends a picture (already shrunk) with an optional caption. */
+    suspend fun sendPhoto(jpeg: ByteArray, caption: String) {
+        val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
+        val m = api.sendPhoto(jpeg, caption)
+        _messages.value = _messages.value + m
+    }
+
+    /** Downloads a chat picture (for [ir.abrak.ui.ChatPhoto]). */
+    suspend fun photo(id: String): ByteArray =
+        (api() ?: throw java.io.IOException("سرور در دسترس نیست")).photo(id)
+
     /** The child opened the chat: parent messages become "seen". */
     suspend fun markMessagesRead() {
         getSystemService(NotificationManager::class.java).cancel(NOTIF_MESSAGE)
@@ -357,8 +408,8 @@ class KidApp : Application() {
         val n = androidx.core.app.NotificationCompat.Builder(this, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_abrak)
             .setContentTitle(m.author.ifBlank { "بابا و مامان" })
-            .setContentText(m.text)
-            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(m.text))
+            .setContentText(m.preview)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(m.preview))
             .setContentIntent(open)
             .setFullScreenIntent(popup, true)
             .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)

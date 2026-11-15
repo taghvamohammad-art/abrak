@@ -83,11 +83,15 @@ type DayUsage struct {
 	Apps    map[string]int `json:"apps"`
 }
 
+const KindTV = "tv"
+
 type Child struct {
-	ID        string              `json:"id"`
-	FamilyID  string              `json:"family_id"`
-	Name      string              `json:"name"`
-	BirthYear int                 `json:"birth_year,omitempty"`
+	ID        string `json:"id"`
+	FamilyID  string `json:"family_id"`
+	Name      string `json:"name"`
+	BirthYear int    `json:"birth_year,omitempty"`
+	// Kind is "" for a child, KindTV for a shared TV: same rules, no chat.
+	Kind      string              `json:"kind,omitempty"`
 	Rules     Rules               `json:"rules"`
 	PolicyVer int64               `json:"policy_version"`
 	Adjust    map[string]int      `json:"adjust"`  // date (YYYY-MM-DD) -> extra minutes (may be negative)
@@ -124,6 +128,19 @@ type Device struct {
 	OfflineAlerted bool         `json:"offline_alerted"`
 	// A parent asked this phone to update ابرک; delivered with the next heartbeat.
 	UpdateWanted bool `json:"update_wanted,omitempty"`
+	// Last answer to a parent's "where is it now?"; only the latest is kept.
+	Location *Location `json:"location,omitempty"`
+}
+
+// Location is one fix from the phone, or why there is none (Error).
+type Location struct {
+	Lat       float64   `json:"lat"`
+	Lon       float64   `json:"lon"`
+	AccuracyM float64   `json:"accuracy_m"`
+	Provider  string    `json:"provider,omitempty"`
+	At        time.Time `json:"at"`              // when the fix was taken
+	Checked   time.Time `json:"checked"`         // when the phone last answered, fix or not
+	Error     string    `json:"error,omitempty"` // "permission" | "off" | "nofix"
 }
 
 // Invite lets another parent join an existing family (single use).
@@ -162,11 +179,13 @@ type TimeRequest struct {
 
 // Message is one line of the chat between a child and the family's parents.
 type Message struct {
-	ID      string    `json:"id"`
-	ChildID string    `json:"child_id"`
-	From    string    `json:"from"`   // child | parent
-	Author  string    `json:"author"` // display name
-	Text    string    `json:"text"`
+	ID      string `json:"id"`
+	ChildID string `json:"child_id"`
+	From    string `json:"from"`   // child | parent
+	Author  string `json:"author"` // display name
+	Text    string `json:"text"`
+	// Photo is the id of an attached picture (GET …/photos/{id}); text is then an optional caption.
+	Photo   string    `json:"photo,omitempty"`
 	Created time.Time `json:"created"`
 	Read    bool      `json:"read"` // seen by the other side
 }
@@ -214,6 +233,19 @@ func NewState() *State {
 }
 
 // DefaultRules is what a new child starts with.
+// DefaultTVRules: two hours a day, off at night; no phone apps to keep open.
+func DefaultTVRules() Rules {
+	return Rules{
+		DailyLimitMin: 120,
+		Schedules: []Schedule{
+			{Name: "خواب", Kind: "sleep", Start: "22:00", End: "07:00"},
+		},
+		Apps:           []AppRule{},
+		ApproveNewApps: true,
+		BlockVPNApps:   true,
+	}
+}
+
 func DefaultRules() Rules {
 	return Rules{
 		DailyLimitMin: 180,

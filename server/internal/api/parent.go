@@ -214,6 +214,7 @@ func (s *Server) handleCreateChild(w http.ResponseWriter, r *http.Request, p mod
 	var in struct {
 		Name          string `json:"name"`
 		BirthYear     int    `json:"birth_year"`
+		Kind          string `json:"kind"`
 		DailyLimitMin *int   `json:"daily_limit_min"`
 	}
 	if err := readJSON(r, &in); err != nil {
@@ -225,10 +226,17 @@ func (s *Server) handleCreateChild(w http.ResponseWriter, r *http.Request, p mod
 		writeErr(w, http.StatusBadRequest, "name required")
 		return
 	}
+	if in.Kind != "" && in.Kind != model.KindTV {
+		writeErr(w, http.StatusBadRequest, "kind must be empty or tv")
+		return
+	}
 	c := &model.Child{
-		ID: newID("chd"), FamilyID: p.FamilyID, Name: in.Name, BirthYear: in.BirthYear,
+		ID: newID("chd"), FamilyID: p.FamilyID, Name: in.Name, BirthYear: in.BirthYear, Kind: in.Kind,
 		Rules: model.DefaultRules(), PolicyVer: 1,
 		Adjust: map[string]int{}, History: map[string]model.DayUsage{}, Created: s.cfg.Now(),
+	}
+	if c.Kind == model.KindTV {
+		c.Rules = model.DefaultTVRules()
 	}
 	if in.DailyLimitMin != nil {
 		c.Rules.DailyLimitMin = *in.DailyLimitMin

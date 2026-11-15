@@ -7,6 +7,7 @@ import ir.abrak.core.Rules
 import ir.abrak.core.Schedule
 import ir.abrak.kid.enforce.LockReason
 import ir.abrak.kid.enforce.PolicyEngine
+import ir.abrak.kid.enforce.pins
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -145,5 +146,20 @@ class PolicyEngineTest {
         assertFalse(school in evening.blocked)
         // Morning: free again.
         assertNull(eval(policy(rules), "2026-11-13T07:00").lockReason)
+    }
+
+    @Test
+    fun `a TV covers the whole screen for time up and the parent's lock`() {
+        // Phone: only the full lock and bedtime pin the screen.
+        assertFalse(LockReason.TIME_UP.pins(tv = false))
+        assertFalse(LockReason.LOCKED.pins(tv = false))
+        assertTrue(LockReason.SLEEP.pins(tv = false))
+        assertTrue(LockReason.FULL.pins(tv = false))
+        // TV: also time up and the plain lock; schedules and single apps still don't.
+        assertTrue(LockReason.TIME_UP.pins(tv = true))
+        assertTrue(LockReason.LOCKED.pins(tv = true))
+        assertTrue(LockReason.SLEEP.pins(tv = true))
+        assertFalse(LockReason.SCHEDULE.pins(tv = true))
+        assertFalse((null as LockReason?).pins(tv = true))
     }
 }

@@ -21,9 +21,12 @@ class AppCatalog(context: Context) {
     private val pm = ctx.packageManager
 
     fun launchable(): List<InstalledApp> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        // Phones list apps under LAUNCHER, TVs under LEANBACK_LAUNCHER (some apps have both).
         @Suppress("DEPRECATION")
-        return pm.queryIntentActivities(intent, 0)
+        val found = listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER).flatMap {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(it), 0)
+        }
+        return found
             .map { it.activityInfo.applicationInfo }
             .distinctBy { it.packageName }
             .filter { it.packageName != ctx.packageName }
@@ -64,6 +67,8 @@ class AppCatalog(context: Context) {
             "com.android.emergency", "com.google.android.dialer", "com.samsung.android.dialer",
             "com.android.dialer", "com.android.systemui", "com.google.android.permissioncontroller",
             "com.android.permissioncontroller",
+            // TV: its settings and the setup screens.
+            "com.android.tv.settings", "com.google.android.tungsten.setupwraith",
             // Contacts: saving or looking up a number is part of using the phone.
             "com.samsung.android.app.contacts", "com.android.contacts", "com.google.android.contacts",
         )

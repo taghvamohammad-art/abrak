@@ -104,6 +104,33 @@ class Admin(context: Context) {
         }
     }
 
+    /**
+     * Readies "where is it now?": grants the location permissions and, from
+     * Android 11, switches location on if the child turned it off.
+     */
+    fun prepareLocation() {
+        if (!isOwner) return
+        for (p in listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        )) {
+            runCatching { dpm.setPermissionGrantState(component, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching { dpm.setLocationEnabled(component, true) }
+    }
+
+    /** Lets the chat camera work without asking the child; false when not device owner. */
+    fun grantCamera(): Boolean {
+        if (!isOwner) return false
+        return runCatching {
+            dpm.setPermissionGrantState(
+                component, ctx.packageName, Manifest.permission.CAMERA,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+            )
+        }.getOrDefault(false)
+    }
+
     private var installWindow: Boolean? = null
 
     /**
@@ -192,10 +219,13 @@ class Admin(context: Context) {
                         DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD,
                     )
                 }
-                dpm.setPermissionGrantState(
-                    component, ctx.packageName, Manifest.permission.CALL_PHONE,
-                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-                )
+                // No phone on a TV: this may refuse there, which must not stop the rest.
+                runCatching {
+                    dpm.setPermissionGrantState(
+                        component, ctx.packageName, Manifest.permission.CALL_PHONE,
+                        DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+                    )
+                }
                 ctx.packageManager.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
                 val filter = IntentFilter(Intent.ACTION_MAIN).apply {
                     addCategory(Intent.CATEGORY_HOME)

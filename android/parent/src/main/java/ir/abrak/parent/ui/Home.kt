@@ -45,6 +45,8 @@ import ir.abrak.core.ChildDetail
 import ir.abrak.core.ChildSummary
 import ir.abrak.core.Fa
 import ir.abrak.core.TimeRequest
+import ir.abrak.core.KIND_TV
+import ir.abrak.core.isTv
 import ir.abrak.parent.Format
 import ir.abrak.parent.ParentApp
 import ir.abrak.parent.ParentState
@@ -63,6 +65,7 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
     val actions = rememberActions()
     val details by app.details.collectAsStateWithLifecycle()
     var addChild by remember { mutableStateOf(false) }
+    var addTv by remember { mutableStateOf(false) }
     val o = state.overview
 
     // Rules and app names live in the per-child detail; fetch what the dashboard is missing.
@@ -80,7 +83,7 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
         }
     }
     val side = Modifier.padding(horizontal = 18.dp)
-    val sleep = o?.children?.firstOrNull()?.let { details[it.id] }?.rules?.schedules?.firstOrNull { it.kind == "sleep" }
+    val sleep = (o?.children?.firstOrNull { !it.isTv } ?: o?.children?.firstOrNull())?.let { details[it.id] }?.rules?.schedules?.firstOrNull { it.kind == "sleep" }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -127,7 +130,11 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
             Row(side.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("بچه‌ها", style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), modifier = Modifier.weight(1f))
                 Text(
-                    "افزودن", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
+                    "+ تلویزیون", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { addTv = true }.padding(8.dp),
+                )
+                Text(
+                    "+ فرزند", color = Palette.Indigo, style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { addChild = true }.padding(8.dp),
                 )
             }
@@ -146,7 +153,8 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
                 }
             }
         }
-        items(o.children, key = { "c" + it.id }) { c ->
+        // Children first, then the family TVs.
+        items(o.children.sortedBy { it.isTv }, key = { "c" + it.id }) { c ->
             Box(side) { ChildCard(c, details[c.id], tintOf(o, c.id)) { go(Screen.Child(c.id)) } }
         }
 
@@ -157,7 +165,7 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
                 SleepTile(
                     if (sleep != null) "${Fa.digits(sleep.start)} تا ${Fa.digits(sleep.end)}" else "تنظیم نشده",
                     Modifier.weight(1f),
-                ) { go(Screen.Rules(o.children.first().id)) }
+                ) { go(Screen.Rules((o.children.firstOrNull { !it.isTv } ?: o.children.first()).id)) }
                 InfoTile(
                     R.drawable.ic_shield, "محافظ گوشی‌ها",
                     when {
@@ -171,6 +179,17 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
         }
     }
 
+    if (addTv) AddTvDialog(
+        onDismiss = { addTv = false },
+        onAdd = { name, limit ->
+            addTv = false
+            actions.run {
+                val c = app.call { it.createChild(name, 0, limit, KIND_TV) }
+                app.refresh()
+                go(Screen.Child(c.id))
+            }
+        },
+    )
     if (addChild) AddChildDialog(
         onDismiss = { addChild = false },
         onAdd = { name, birthYear, limit ->
@@ -296,13 +315,14 @@ private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onClick
             )
             val dev = c.devices.firstOrNull { it.online } ?: c.devices.firstOrNull()
             val now = when {
-                dev == null -> "گوشی وصل نشده"
+                dev == null -> if (c.isTv) "تلویزیون وصل نشده" else "گوشی وصل نشده"
+                c.isTv && dev.online && dev.foreground.isBlank() -> "الان: خاموش"
                 !dev.online -> "آخرین ارتباط: ${Format.ago(dev.lastSeen)}"
                 dev.foreground.isBlank() -> "الان: صفحه خاموش"
                 else -> "الان: ${detail?.let { appLabels(it)[dev.foreground] } ?: dev.labels[dev.foreground] ?: dev.foreground.substringAfterLast('.')}"
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(14.dp), tint = tint.sub)
+                Icon(painterResource(if (c.isTv) R.drawable.ic_tv else R.drawable.ic_phone), null, Modifier.size(14.dp), tint = tint.sub)
                 Text(now, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = tint.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -314,7 +334,7 @@ private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onClick
 fun StatusChip(c: ChildSummary) {
     val online = c.devices.any { it.online }
     when {
-        c.devices.isEmpty() -> Chip("بدون گوشی", Palette.OrangeText, Palette.OrangeSoft)
+        c.devices.isEmpty() -> Chip(if (c.isTv) "وصل نشده" else "بدون گوشی", Palette.OrangeText, Palette.OrangeSoft)
         c.unreadMessages > 0 -> Chip("${Fa.num(c.unreadMessages)} پیام تازه", Color.White, Palette.Orange)
         c.fullLock -> Chip("قفل کامل", Color.White, Palette.Ink)
         c.locked -> Chip("قفل", Palette.Violet, Palette.VioletSoft)
@@ -335,6 +355,29 @@ private fun InfoTile(icon: Int, label: String, value: String, dark: Boolean, mod
             Text(value, style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp), color = if (warn) Palette.OrangeText else if (dark) fg else Color(0xFF3B2F99), maxLines = 1)
         }
     }
+}
+
+@Composable
+private fun AddTvDialog(onDismiss: () -> Unit, onAdd: (String, Int) -> Unit) {
+    var name by remember { mutableStateOf("تلویزیون") }
+    var limit by remember { mutableStateOf(120) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("افزودن تلویزیون") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(name, { name = it.take(30) }, label = { Text("نام (مثلاً تلویزیون پذیرایی)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("وقت مجاز روزانه", style = MaterialTheme.typography.labelLarge)
+                MinuteStepper(limit, { limit = it }, step = 30, min = 30, max = 720)
+                Text(
+                    "همه‌ی بچه‌ها از یک سهم مشترک استفاده می‌کنند. ساعت خواب ۲۲ تا ۷ پیش‌فرض است و در «قوانین» عوض می‌شود.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton({ if (name.isNotBlank()) onAdd(name.trim(), limit) }) { Text("افزودن") } },
+        dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
+    )
 }
 
 @Composable

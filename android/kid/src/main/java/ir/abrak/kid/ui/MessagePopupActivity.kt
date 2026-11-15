@@ -91,7 +91,10 @@ class MessagePopupActivity : ComponentActivity() {
                 )
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (m in list) {
-                        Text(
+                        if (m.photo.isNotEmpty()) {
+                            ir.abrak.ui.ChatPhoto(m.photo, { app.photo(m.photo) }, Modifier.align(Alignment.CenterHorizontally))
+                        }
+                        if (m.text.isNotBlank()) Text(
                             m.text, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, lineHeight = 28.sp), color = Color.White,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                                 .background(if (kid) Palette.SkyButton else Palette.NightTrack).padding(horizontal = 16.dp, vertical = 12.dp),
