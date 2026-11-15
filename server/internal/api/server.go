@@ -33,7 +33,9 @@ type Config struct {
 	// DataDir holds the self-update binary (internal/selfupdate); empty
 	// disables updating the server from the app.
 	DataDir string
-	Now     func() time.Time
+	// PhotoDir keeps pictures sent in the chat; empty turns photos off.
+	PhotoDir string
+	Now      func() time.Time
 }
 
 type Server struct {
@@ -85,6 +87,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/children/{id}/messages", s.parent(s.handleParentMessages))
 	m.HandleFunc("POST /api/v1/children/{id}/messages", s.parent(s.handleParentSend))
 	m.HandleFunc("POST /api/v1/children/{id}/messages/read", s.parent(s.handleParentRead))
+	m.HandleFunc("POST /api/v1/children/{id}/photos", s.parent(s.handleParentPhoto))
+	m.HandleFunc("GET /api/v1/children/{id}/photos/{photo}", s.parent(s.handleParentGetPhoto))
 	m.HandleFunc("POST /api/v1/children/{id}/pairing", s.parent(s.handleCreatePairing))
 	m.HandleFunc("GET /api/v1/children/{id}/usage", s.parent(s.handleUsage))
 	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
@@ -107,6 +111,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/device/messages", s.device(s.handleDeviceMessages))
 	m.HandleFunc("POST /api/v1/device/messages", s.device(s.handleDeviceSend))
 	m.HandleFunc("POST /api/v1/device/messages/read", s.device(s.handleDeviceRead))
+	m.HandleFunc("POST /api/v1/device/photos", s.device(s.handleDevicePhoto))
+	m.HandleFunc("GET /api/v1/device/photos/{photo}", s.device(s.handleDeviceGetPhoto))
 
 	// Updates (public; the index is signed and files are content-addressed).
 	if s.mirror != nil {

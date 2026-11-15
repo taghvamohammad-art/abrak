@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -40,13 +45,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.ChatMessage
 import ir.abrak.core.Contact
 import ir.abrak.core.Fa
+import ir.abrak.core.Photos
 import ir.abrak.kid.KidApp
+import ir.abrak.kid.R
+import ir.abrak.ui.ChatPhoto
 import ir.abrak.ui.Palette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -79,6 +88,29 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
     LaunchedEffect(messages.size, messages.lastOrNull()?.read) {
         if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex)
         app.markMessagesRead()
+    }
+
+    // Gallery picker (Android's own; nothing to install). The picture is
+    // shrunk on the phone and sent with whatever is typed as its caption.
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null || sending) return@rememberLauncherForActivityResult
+        sending = true
+        error = null
+        scope.launch {
+            try {
+                val jpeg = Photos.shrink(app, uri)
+                app.sendPhoto(jpeg, text.trim())
+                text = ""
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ir.abrak.core.ApiException) {
+                error = if (e.code == 400) "عکس نرفت (شاید خیلی بزرگه)" else "عکس نرفت"
+            } catch (e: Exception) {
+                error = "اینترنت وصل نیست، عکس نرفت"
+            } finally {
+                sending = false
+            }
+        }
     }
 
     fun send(t: String) {
@@ -128,7 +160,7 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                 )
             }
-            items(messages, key = { it.id }) { m -> Bubble(m, bubbleMine, onMine, bubbleTheirs) }
+            items(messages, key = { it.id }) { m -> Bubble(m, bubbleMine, onMine, bubbleTheirs) { app.photo(m.photo) } }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (q in QUICK) {
@@ -141,6 +173,16 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
         }
         error?.let { Text(it, color = Palette.Peach, style = MaterialTheme.typography.bodyMedium) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(bubbleTheirs)
+                    .clickable(enabled = !sending) {
+                        runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            .onFailure { error = "الان نمی‌شه عکس انتخاب کرد" }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_photo), "فرستادن عکس", Modifier.size(24.dp), tint = Color.White)
+            }
             OutlinedTextField(
                 text, { text = it.take(500) }, Modifier.weight(1f),
                 placeholder = { Text("پیام به بابا و مامان") }, maxLines = 3,
@@ -160,7 +202,7 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
 }
 
 @Composable
-private fun Bubble(m: ChatMessage, mine: Color, onMine: Color, theirs: Color) {
+private fun Bubble(m: ChatMessage, mine: Color, onMine: Color, theirs: Color, fetch: suspend () -> ByteArray) {
     val fromMe = m.from == "child"
     // Layout is right-to-left: Start is the right edge, where my messages go.
     Box(Modifier.fillMaxWidth(), contentAlignment = if (fromMe) Alignment.CenterStart else Alignment.CenterEnd) {
@@ -172,7 +214,8 @@ private fun Bubble(m: ChatMessage, mine: Color, onMine: Color, theirs: Color) {
             if (!fromMe && m.author.isNotBlank()) {
                 Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
             }
-            Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (fromMe) onMine else Color.White)
+            if (m.photo.isNotEmpty()) ChatPhoto(m.photo, fetch, Modifier.padding(vertical = 4.dp))
+            if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (fromMe) onMine else Color.White)
             val meta = listOfNotNull(clock(m.created), if (fromMe && m.read) "دیده شد" else null).joinToString(" · ")
             if (meta.isNotEmpty()) {
                 Text(meta, style = MaterialTheme.typography.labelSmall, color = (if (fromMe) onMine else Color.White).copy(alpha = 0.7f))

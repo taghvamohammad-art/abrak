@@ -62,10 +62,21 @@ data class ChatMessage(
     /** "child" or "parent" */
     val from: String,
     val author: String = "",
-    val text: String,
+    /** The text, or a picture's optional caption. */
+    val text: String = "",
+    /** Id of an attached picture; empty for a plain text. */
+    val photo: String = "",
     val created: String = "",
     val read: Boolean = false,
 )
+
+/** One line for notifications and pop-ups: "📷 عکس" for a picture without caption. */
+val ChatMessage.preview: String
+    get() = when {
+        photo.isEmpty() -> text
+        text.isBlank() -> "📷 عکس"
+        else -> "📷 $text"
+    }
 
 @Serializable
 data class Policy(

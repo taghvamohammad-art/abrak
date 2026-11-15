@@ -1,5 +1,8 @@
 package ir.abrak.parent.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,10 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.ChatMessage
+import ir.abrak.core.Photos
+import ir.abrak.parent.R
+import ir.abrak.ui.ChatPhoto
 import ir.abrak.parent.Format
 import ir.abrak.parent.Notifier
 import ir.abrak.parent.ParentApp
@@ -75,6 +85,18 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
         Notifier.cancel(app, "msg-$id")
         onDispose { if (app.openChat == id) app.openChat = null }
     }
+    // Gallery picker; the picture is shrunk here and sent with the typed caption.
+    val ctx = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val caption = text.trim()
+        actions.run {
+            val jpeg = Photos.shrink(ctx, uri)
+            app.call { it.sendPhoto(id, jpeg, caption) }
+            text = ""
+            load()
+        }
+    }
     LaunchedEffect(messages?.size) { messages?.let { if (it.isNotEmpty()) list.animateScrollToItem(it.lastIndex) } }
 
     val name = details[id]?.name ?: app.state.value.overview?.children?.firstOrNull { it.id == id }?.name.orEmpty()
@@ -97,13 +119,22 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp),
                     )
                 }
-                items(m, key = { it.id }) { Bubble(it) }
+                items(m, key = { it.id }) { msg -> Bubble(msg) { app.call { it.photo(id, msg.photo) } } }
             }
         }
         Row(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Indigo.copy(alpha = 0.12f))
+                    .clickable(enabled = !actions.busy) {
+                        runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_photo), "فرستادن عکس", Modifier.size(24.dp), tint = Palette.Indigo)
+            }
             OutlinedTextField(text, { text = it.take(500) }, Modifier.weight(1f), placeholder = { Text("پیام به ${name.ifBlank { "فرزند" }}") }, maxLines = 4)
             Text(
                 if (actions.busy) "…" else "بفرست", color = Color.White, style = MaterialTheme.typography.labelLarge,
@@ -122,7 +153,7 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
 }
 
 @Composable
-private fun Bubble(m: ChatMessage) {
+private fun Bubble(m: ChatMessage, fetch: suspend () -> ByteArray) {
     val mine = m.from == "parent"
     // Right-to-left layout: Start is the right edge, where my messages go.
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterStart else Alignment.CenterEnd) {
@@ -132,7 +163,8 @@ private fun Bubble(m: ChatMessage) {
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (mine && m.author.isNotBlank()) Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
-            Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (mine) Color.White else Palette.Ink)
+            if (m.photo.isNotEmpty()) ChatPhoto(m.photo, fetch, Modifier.padding(vertical = 4.dp))
+            if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (mine) Color.White else Palette.Ink)
             val meta = listOfNotNull(Format.clock(m.created), if (mine && m.read) "دیده شد" else null).joinToString(" · ")
             if (meta.isNotEmpty()) {
                 Text(meta, style = MaterialTheme.typography.labelSmall, color = if (mine) Color(0xFFB8BED0) else Palette.Sub)

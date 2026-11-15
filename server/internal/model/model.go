@@ -166,11 +166,13 @@ type TimeRequest struct {
 
 // Message is one line of the chat between a child and the family's parents.
 type Message struct {
-	ID      string    `json:"id"`
-	ChildID string    `json:"child_id"`
-	From    string    `json:"from"`   // child | parent
-	Author  string    `json:"author"` // display name
-	Text    string    `json:"text"`
+	ID      string `json:"id"`
+	ChildID string `json:"child_id"`
+	From    string `json:"from"`   // child | parent
+	Author  string `json:"author"` // display name
+	Text    string `json:"text"`
+	// Photo is the id of an attached picture (GET …/photos/{id}); text is then an optional caption.
+	Photo   string    `json:"photo,omitempty"`
 	Created time.Time `json:"created"`
 	Read    bool      `json:"read"` // seen by the other side
 }

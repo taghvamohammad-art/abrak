@@ -1,5 +1,6 @@
 package ir.abrak.kid
 
+import ir.abrak.core.preview
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -340,6 +341,17 @@ class KidApp : Application() {
         _messages.value = _messages.value + m
     }
 
+    /** Sends a picture (already shrunk) with an optional caption. */
+    suspend fun sendPhoto(jpeg: ByteArray, caption: String) {
+        val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
+        val m = api.sendPhoto(jpeg, caption)
+        _messages.value = _messages.value + m
+    }
+
+    /** Downloads a chat picture (for [ir.abrak.ui.ChatPhoto]). */
+    suspend fun photo(id: String): ByteArray =
+        (api() ?: throw java.io.IOException("سرور در دسترس نیست")).photo(id)
+
     /** The child opened the chat: parent messages become "seen". */
     suspend fun markMessagesRead() {
         getSystemService(NotificationManager::class.java).cancel(NOTIF_MESSAGE)
@@ -365,8 +377,8 @@ class KidApp : Application() {
         val n = androidx.core.app.NotificationCompat.Builder(this, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_abrak)
             .setContentTitle(m.author.ifBlank { "بابا و مامان" })
-            .setContentText(m.text)
-            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(m.text))
+            .setContentText(m.preview)
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(m.preview))
             .setContentIntent(open)
             .setFullScreenIntent(popup, true)
             .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
