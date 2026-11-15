@@ -104,6 +104,17 @@ class Admin(context: Context) {
         }
     }
 
+    /** Lets the chat camera work without asking the child; false when not device owner. */
+    fun grantCamera(): Boolean {
+        if (!isOwner) return false
+        return runCatching {
+            dpm.setPermissionGrantState(
+                component, ctx.packageName, Manifest.permission.CAMERA,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+            )
+        }.getOrDefault(false)
+    }
+
     private var installWindow: Boolean? = null
 
     /**

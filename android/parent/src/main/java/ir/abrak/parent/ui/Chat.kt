@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.ChatMessage
 import ir.abrak.core.Photos
@@ -97,6 +98,19 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
             load()
         }
     }
+    // Camera: the phone's camera app saves into a private file, then it's sent like a gallery pick.
+    val shotFile = remember { java.io.File(java.io.File(ctx.cacheDir, "camera").apply { mkdirs() }, "shot.jpg") }
+    val shotUri = remember { FileProvider.getUriForFile(ctx, ctx.packageName + ".files", shotFile) }
+    val shoot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (!ok) return@rememberLauncherForActivityResult
+        val caption = text.trim()
+        actions.run {
+            val jpeg = Photos.shrink(ctx, shotUri)
+            app.call { it.sendPhoto(id, jpeg, caption) }
+            text = ""
+            load()
+        }
+    }
     LaunchedEffect(messages?.size) { messages?.let { if (it.isNotEmpty()) list.animateScrollToItem(it.lastIndex) } }
 
     val name = details[id]?.name ?: app.state.value.overview?.children?.firstOrNull { it.id == id }?.name.orEmpty()
@@ -126,6 +140,13 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Indigo.copy(alpha = 0.12f))
+                    .clickable(enabled = !actions.busy) { runCatching { shoot.launch(shotUri) } },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_camera), "گرفتن عکس", Modifier.size(24.dp), tint = Palette.Indigo)
+            }
             Box(
                 Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Indigo.copy(alpha = 0.12f))
                     .clickable(enabled = !actions.busy) {

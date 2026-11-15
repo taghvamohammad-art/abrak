@@ -113,6 +113,30 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
         }
     }
 
+    var camera by remember { mutableStateOf(false) }
+    fun sendJpeg(jpeg: ByteArray) {
+        sending = true
+        error = null
+        scope.launch {
+            try {
+                app.sendPhoto(jpeg, text.trim())
+                text = ""
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ir.abrak.core.ApiException) {
+                error = if (e.code == 400) "عکس نرفت (شاید خیلی بزرگه)" else "عکس نرفت"
+            } catch (e: Exception) {
+                error = "اینترنت وصل نیست، عکس نرفت"
+            } finally {
+                sending = false
+            }
+        }
+    }
+    if (camera) CameraDialog(onClose = { camera = false }) { jpeg ->
+        camera = false
+        sendJpeg(jpeg)
+    }
+
     fun send(t: String) {
         val body = t.trim()
         if (body.isEmpty() || sending) return
@@ -173,6 +197,13 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
         }
         error?.let { Text(it, color = Palette.Peach, style = MaterialTheme.typography.bodyMedium) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(bubbleTheirs)
+                    .clickable(enabled = !sending) { camera = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_camera), "گرفتن عکس", Modifier.size(24.dp), tint = Color.White)
+            }
             Box(
                 Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(bubbleTheirs)
                     .clickable(enabled = !sending) {

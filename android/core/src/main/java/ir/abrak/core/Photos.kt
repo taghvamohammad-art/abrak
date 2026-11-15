@@ -46,6 +46,20 @@ object Photos {
         }
     }
 
+    /** A camera frame (already upright) as a modest JPEG. */
+    suspend fun fromBitmap(src: Bitmap, rotation: Int = 0): ByteArray = withContext(Dispatchers.Default) {
+        val scale = MAX_SIDE.toFloat() / max(src.width, src.height)
+        val m = Matrix().apply {
+            if (scale < 1f) postScale(scale, scale)
+            if (rotation != 0) postRotate(rotation.toFloat())
+        }
+        val bmp = if (m.isIdentity) src else Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+        ByteArrayOutputStream().use { out ->
+            bmp.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+            out.toByteArray()
+        }
+    }
+
     private fun decodeOld(ctx: Context, uri: Uri): Bitmap {
         val cr = ctx.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
