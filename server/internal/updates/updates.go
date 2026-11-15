@@ -82,6 +82,7 @@ var shaRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Mirror keeps dir/index.json and dir/files/<sha256>.
 type Mirror struct {
+	syncMu   sync.Mutex // one Sync at a time
 	Dir      string
 	Source   string // URL of the signed index on GitHub; empty = serve local copy only
 	Pub      ed25519.PublicKey
@@ -181,6 +182,11 @@ func (m *Mirror) Run(ctx context.Context) {
 // Sync fetches the source index once. A new index is published only after
 // every file it references is downloaded and its hash verified.
 func (m *Mirror) Sync(ctx context.Context) error {
+	// One sync at a time: the periodic one and an owner's "check now" used
+	// to download the same file into the same temp name, and whichever
+	// finished or gave up first pulled it from under the other.
+	m.syncMu.Lock()
+	defer m.syncMu.Unlock()
 	c := m.Client
 	if c == nil {
 		c = &http.Client{Timeout: 10 * time.Minute}
@@ -250,11 +256,11 @@ func (m *Mirror) fetchFile(ctx context.Context, c *http.Client, f File) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	tmp := dst + ".part"
-	out, err := os.Create(tmp)
+	out, err := os.CreateTemp(filepath.Dir(dst), f.SHA256+".*.part")
 	if err != nil {
 		return err
 	}
+	tmp := out.Name()
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, h), io.LimitReader(resp.Body, 200<<20))
 	out.Close()

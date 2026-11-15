@@ -469,7 +469,14 @@ private fun LocationCard(app: ParentApp, d: ChildDetail) {
                     {
                         note = null
                         actions.run {
-                            val r = app.call { it.locate(d.id) }
+                            val r = try {
+                                app.call { it.locate(d.id) }
+                            } catch (e: ir.abrak.core.ApiException) {
+                                // An older server doesn't know "locate" yet.
+                                if (e.code != 404) throw e
+                                note = "سرور هنوز به‌روز نشده؛ اول در تنظیمات، بخش سرور، آن را به‌روز کنید."
+                                return@run
+                            }
                             if (!r.online) note = "گوشی الان وصل نیست؛ وقتی وصل شد دوباره بزنید."
                             else askedAt = java.time.Instant.now()
                         }

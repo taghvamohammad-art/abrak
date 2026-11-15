@@ -110,14 +110,21 @@ class Admin(context: Context) {
      */
     fun prepareLocation() {
         if (!isOwner) return
+        // Android tells the user each time an admin grants location access
+        // ("your IT admin can access your location"), so grant only what is
+        // missing: the notice then shows once, not on every request.
         for (p in listOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.ACCESS_BACKGROUND_LOCATION,
         )) {
+            if (ctx.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED) continue
             runCatching { dpm.setPermissionGrantState(component, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching { dpm.setLocationEnabled(component, true) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val lm = ctx.getSystemService(android.location.LocationManager::class.java)
+            if (lm?.isLocationEnabled == false) runCatching { dpm.setLocationEnabled(component, true) }
+        }
     }
 
     /** Lets the chat camera work without asking the child; false when not device owner. */
