@@ -47,13 +47,41 @@ func (s *Server) handleServerVersion(w http.ResponseWriter, r *http.Request, p m
 		return
 	}
 	if r.URL.Query().Get("check") == "1" && s.mirror != nil && s.mirror.Source != "" {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+		// The sync also downloads the new files, which can take minutes on a
+		// slow link: run it on its own (not tied to this request, so the app
+		// giving up doesn't cancel it) and answer after at most 20 seconds.
+		done := s.syncInBackground()
+		select {
+		case <-done:
+		case <-time.After(20 * time.Second):
+		case <-r.Context().Done():
+		}
+	}
+	writeJSON(w, http.StatusOK, s.serverVersion())
+}
+
+// syncInBackground starts one update-index sync (or joins the running one)
+// and returns a channel closed when it ends.
+func (s *Server) syncInBackground() <-chan struct{} {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	if s.syncDone != nil {
+		return s.syncDone
+	}
+	done := make(chan struct{})
+	s.syncDone = done
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
 		if err := s.mirror.Sync(ctx); err != nil {
 			log.Printf("server version check: %v", err)
 		}
-		cancel()
-	}
-	writeJSON(w, http.StatusOK, s.serverVersion())
+		s.syncMu.Lock()
+		s.syncDone = nil
+		s.syncMu.Unlock()
+		close(done)
+	}()
+	return done
 }
 
 // POST /api/v1/server/update — server owner only. Installs the newer server

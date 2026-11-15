@@ -44,7 +44,10 @@ type Server struct {
 	hub     *Hub
 	mirror  *updates.Mirror
 	limiter *limiter
-	mux     *http.ServeMux
+
+	syncMu   sync.Mutex    // guards syncDone
+	syncDone chan struct{} // the running "check for a new server" sync, if any
+	mux      *http.ServeMux
 }
 
 func New(cfg Config, st *store.Store, mirror *updates.Mirror) *Server {
