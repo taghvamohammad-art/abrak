@@ -12,5 +12,5 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=build /out/abrak-server /abrak-server
 ENV ABRAK_DATA=/data ABRAK_LISTEN=:8443
 VOLUME /data
-EXPOSE 8443
+EXPOSE 8443 3478/udp 49160-49200/udp
 ENTRYPOINT ["/abrak-server"]

@@ -16,9 +16,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -32,6 +36,7 @@ import (
 	"github.com/taghvamohammad-art/abrak/server/internal/selfupdate"
 	"github.com/taghvamohammad-art/abrak/server/internal/signed"
 	"github.com/taghvamohammad-art/abrak/server/internal/store"
+	"github.com/taghvamohammad-art/abrak/server/internal/turn"
 	"github.com/taghvamohammad-art/abrak/server/internal/updates"
 )
 
@@ -77,10 +82,12 @@ func main() {
 		log.Printf("update mirror disabled (ABRAK_UPDATE_PUBKEY not set)")
 	}
 
+	turnURLs, turnSecret, relay := callRelay(data)
+
 	srv := api.New(api.Config{
 		DefaultTimezone: env("ABRAK_TIMEZONE", "Asia/Tehran"), OfflineAfter: offline,
 		VersionName: version, VersionCode: myCode, DataDir: data, PhotoDir: filepath.Join(data, "photos"),
-		TurnURLs: splitList(os.Getenv("ABRAK_TURN_URLS")), TurnSecret: os.Getenv("ABRAK_TURN_SECRET"),
+		TurnURLs: turnURLs, TurnSecret: turnSecret,
 	}, st, mirror)
 	code, err := srv.EnsureSetupCode()
 	if err != nil {
@@ -95,6 +102,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go srv.RunMonitor(ctx)
+	if relay != nil {
+		go relay.Serve(ctx)
+	}
 	if mirror != nil {
 		go mirror.Run(ctx)
 	}
@@ -135,4 +145,58 @@ func main() {
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+}
+
+// callRelay starts the built-in TURN relay for voice calls (internal/turn)
+// unless ABRAK_TURN=off. It needs the public address (ABRAK_PUBLIC_IP) and
+// UDP 3478 plus the relay ports (ABRAK_TURN_PORTS, default 49160-49200)
+// forwarded to this container. The shared secret is kept in the data folder.
+// ABRAK_TURN_URLS / ABRAK_TURN_SECRET still point calls at an outside relay.
+func callRelay(data string) (urls []string, secret string, relay *turn.Server) {
+	urls = splitList(os.Getenv("ABRAK_TURN_URLS"))
+	secret = os.Getenv("ABRAK_TURN_SECRET")
+	if len(urls) > 0 || os.Getenv("ABRAK_TURN") == "off" {
+		return urls, secret, nil
+	}
+	var public net.IP
+	for _, s := range splitList(os.Getenv("ABRAK_PUBLIC_IP")) {
+		if ip := net.ParseIP(s).To4(); ip != nil {
+			public = ip
+			break
+		}
+	}
+	if public == nil {
+		log.Printf("call relay off: ABRAK_PUBLIC_IP has no IPv4 address")
+		return nil, "", nil
+	}
+	if secret == "" {
+		f := filepath.Join(data, "turn.secret")
+		if b, err := os.ReadFile(f); err == nil && len(b) >= 16 {
+			secret = string(b)
+		} else {
+			var r [24]byte
+			rand.Read(r[:])
+			secret = hex.EncodeToString(r[:])
+			if err := os.WriteFile(f, []byte(secret), 0o600); err != nil {
+				log.Printf("call relay: saving secret: %v", err)
+			}
+		}
+	}
+	lo, hi := 49160, 49200
+	if p := os.Getenv("ABRAK_TURN_PORTS"); p != "" {
+		if _, err := fmt.Sscanf(p, "%d-%d", &lo, &hi); err != nil || lo < 1024 || hi < lo || hi > 65535 {
+			log.Printf("call relay: bad ABRAK_TURN_PORTS %q, using 49160-49200", p)
+			lo, hi = 49160, 49200
+		}
+	}
+	listen := env("ABRAK_TURN_LISTEN", ":3478")
+	relay = &turn.Server{Realm: "abrak", Secret: secret, PublicIP: public, MinPort: lo, MaxPort: hi}
+	if err := relay.Listen(listen); err != nil {
+		log.Printf("call relay off: %v", err)
+		return nil, "", nil
+	}
+	relay.Log()
+	_, port, _ := net.SplitHostPort(listen)
+	host := net.JoinHostPort(public.String(), port)
+	return []string{"stun:" + host, "turn:" + host + "?transport=udp"}, secret, relay
 }
