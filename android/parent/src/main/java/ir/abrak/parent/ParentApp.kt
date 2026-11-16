@@ -277,10 +277,15 @@ class ParentApp : Application() {
     val callSignaling = ir.abrak.core.CallSignaling { id, kind, data -> call { it.callSignal(id, kind, data) } }
 
     /** Calls a child's phone. Returns a short note when it can't start. */
-    suspend fun startCall(childId: String, name: String): String? {
+    suspend fun startCall(childId: String, name: String): String? = placeCall(name) { it.startCall(childId) }
+
+    /** Calls the other parent's کودک‌بان. */
+    suspend fun callParent(parentId: String, name: String): String? = placeCall(name) { it.callParent(parentId) }
+
+    private suspend fun placeCall(name: String, start: suspend (ParentApi) -> ir.abrak.core.StartedCall): String? {
         if (ir.abrak.core.Calls.active) return null
         val c = try {
-            call { it.startCall(childId) }
+            call { start(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: ir.abrak.core.ApiException) {

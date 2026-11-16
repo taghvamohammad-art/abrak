@@ -67,7 +67,8 @@ type call struct {
 	ID        string
 	FamilyID  string
 	ChildID   string
-	ParentID  string // the parent in the call
+	ParentID  string // the parent in the call (for a call between parents: the caller)
+	Callee    string // a call between two parents: the parent being called (ChildID is then "")
 	DeviceID  string // the child's phone in the call ("" while a parent's call rings on every phone)
 	FromChild bool
 	Active    bool // answered
@@ -91,7 +92,7 @@ func (cs *calls) busy(childID, parentID string) bool {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	for _, c := range cs.m {
-		if c.ChildID == childID || c.ParentID == parentID {
+		if (childID != "" && c.ChildID == childID) || c.ParentID == parentID || c.Callee == parentID {
 			return true
 		}
 	}
@@ -140,8 +141,10 @@ func (cs *calls) remove(id string) *call {
 }
 
 // toParent / toDevices send a call event to the parent side / the phone side.
-func (s *Server) toParent(c *call, e Event) {
-	e.CallID, e.ChildID, e.ForParent = c.ID, c.ChildID, c.ParentID
+func (s *Server) toParent(c *call, e Event) { s.toParentID(c, c.ParentID, e) }
+
+func (s *Server) toParentID(c *call, parentID string, e Event) {
+	e.CallID, e.ChildID, e.ForParent = c.ID, c.ChildID, parentID
 	s.hub.PublishFamily(c.FamilyID, e)
 }
 
@@ -174,6 +177,10 @@ func (s *Server) ring(c *call) {
 			return
 		}
 		s.toParent(c, Event{Type: "call_signal", Kind: "missed"})
+		if c.Callee != "" {
+			s.toParentID(c, c.Callee, Event{Type: "call_signal", Kind: "missed"})
+			return
+		}
 		s.toDevices(c, s.devicesOf(c.ChildID), Event{Type: "call_signal", Kind: "missed"})
 		s.noteMissed(c)
 	})
@@ -257,6 +264,31 @@ func (s *Server) handleParentCall(w http.ResponseWriter, r *http.Request, p mode
 	writeJSON(w, http.StatusCreated, map[string]any{"call_id": c.ID, "ice_servers": s.iceServers("p-" + p.ID)})
 }
 
+// POST /api/v1/parents/{id}/calls — a parent calls the other parent.
+func (s *Server) handleParentToParent(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var c *call
+	err := s.st.View(func(st *model.State) error {
+		q := st.Parents[r.PathValue("id")]
+		if q == nil || q.FamilyID != p.FamilyID || q.ID == p.ID {
+			return errNotFound
+		}
+		c = &call{ID: newID("cal"), FamilyID: p.FamilyID, ParentID: p.ID, Callee: q.ID, Created: s.cfg.Now()}
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if s.calls.busy("", c.ParentID) || s.calls.busy("", c.Callee) {
+		writeErr(w, http.StatusConflict, "busy")
+		return
+	}
+	s.calls.add(c)
+	s.ring(c)
+	s.toParentID(c, c.Callee, Event{Type: "call", Name: p.Name, Ice: iceJSON(s.iceServers("p-" + c.Callee))})
+	writeJSON(w, http.StatusCreated, map[string]any{"call_id": c.ID, "ice_servers": s.iceServers("p-" + p.ID)})
+}
+
 // POST /api/v1/device/calls {parent_id} — the child calls one parent.
 func (s *Server) handleDeviceCall(w http.ResponseWriter, r *http.Request, d model.Device) {
 	var in struct {
@@ -324,8 +356,29 @@ func (s *Server) handleParentSignal(w http.ResponseWriter, r *http.Request, p mo
 		return
 	}
 	c := s.calls.get(r.PathValue("id"))
-	if c == nil || c.ParentID != p.ID {
+	if c == nil || (c.ParentID != p.ID && c.Callee != p.ID) {
 		writeErr(w, http.StatusGone, "call ended")
+		return
+	}
+	if c.Callee != "" {
+		// Between two parents: pass it to the other one.
+		other := c.Callee
+		if p.ID == c.Callee {
+			other = c.ParentID
+		}
+		switch in.Kind {
+		case "accept":
+			s.calls.mu.Lock()
+			c.Active = true
+			if c.timer != nil {
+				c.timer.Stop()
+			}
+			s.calls.mu.Unlock()
+		case "decline", "hangup":
+			s.calls.remove(c.ID)
+		}
+		s.toParentID(c, other, Event{Type: "call_signal", Kind: in.Kind, Data: in.Data})
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	s.signal(c, false, "", in)
