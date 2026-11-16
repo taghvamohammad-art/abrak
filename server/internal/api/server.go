@@ -35,7 +35,11 @@ type Config struct {
 	DataDir string
 	// PhotoDir keeps pictures sent in the chat; empty turns photos off.
 	PhotoDir string
-	Now      func() time.Time
+	// TurnURLs: "turn:host:3478?transport=udp", "stun:host:3478"… for calls
+	// that can't connect directly; TurnSecret is coturn's static-auth-secret.
+	TurnURLs   []string
+	TurnSecret string
+	Now        func() time.Time
 }
 
 type Server struct {
@@ -44,6 +48,8 @@ type Server struct {
 	hub     *Hub
 	mirror  *updates.Mirror
 	limiter *limiter
+
+	calls calls // voice calls in progress (calls.go)
 
 	syncMu   sync.Mutex    // guards syncDone
 	syncDone chan struct{} // the running "check for a new server" sync, if any
@@ -97,6 +103,9 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
 	m.HandleFunc("POST /api/v1/devices/{id}/update", s.parent(s.handleUpdateDevice))
 	m.HandleFunc("POST /api/v1/children/{id}/locate", s.parent(s.handleLocate))
+	m.HandleFunc("GET /api/v1/calls/ice", s.parent(s.handleParentICE))
+	m.HandleFunc("POST /api/v1/children/{id}/calls", s.parent(s.handleParentCall))
+	m.HandleFunc("POST /api/v1/calls/{id}/signal", s.parent(s.handleParentSignal))
 	m.HandleFunc("GET /api/v1/requests", s.parent(s.handleListRequests))
 	m.HandleFunc("POST /api/v1/requests/{id}/approve", s.parent(s.handleDecide(true)))
 	m.HandleFunc("POST /api/v1/requests/{id}/deny", s.parent(s.handleDecide(false)))
@@ -117,6 +126,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/device/messages/read", s.device(s.handleDeviceRead))
 	m.HandleFunc("POST /api/v1/device/photos", s.device(s.handleDevicePhoto))
 	m.HandleFunc("POST /api/v1/device/location", s.device(s.handleDeviceLocation))
+	m.HandleFunc("GET /api/v1/device/calls/ice", s.device(s.handleDeviceICE))
+	m.HandleFunc("POST /api/v1/device/calls", s.device(s.handleDeviceCall))
+	m.HandleFunc("POST /api/v1/device/calls/{id}/signal", s.device(s.handleDeviceSignal))
 	m.HandleFunc("GET /api/v1/device/photos/{photo}", s.device(s.handleDeviceGetPhoto))
 
 	// Updates (public; the index is signed and files are content-addressed).

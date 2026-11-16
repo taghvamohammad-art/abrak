@@ -650,5 +650,23 @@ func (s *Server) handleAckAlert(w http.ResponseWriter, r *http.Request, p model.
 func (s *Server) handleParentEvents(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	ch := s.hub.sub(s.hub.family, p.FamilyID)
 	defer s.hub.unsub(s.hub.family, p.FamilyID, ch)
-	stream(w, r, ch, Event{Type: "hello"})
+	// Events meant for one parent (a call) are dropped for the others.
+	mine := make(chan Event, 64)
+	go func() {
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case e := <-ch:
+				if e.ForParent != "" && e.ForParent != p.ID {
+					continue
+				}
+				select {
+				case mine <- e:
+				default:
+				}
+			}
+		}
+	}()
+	stream(w, r, mine, Event{Type: "hello"})
 }

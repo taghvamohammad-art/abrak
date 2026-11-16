@@ -12,9 +12,19 @@ import (
 // changed, refetch"); clients always fetch the authoritative state over the
 // normal API, so a lost event never loses data.
 type Event struct {
-	Type    string `json:"type"` // policy | request | alert | status | message
+	Type    string `json:"type"` // policy | request | alert | status | message | call | call_signal
 	Version int64  `json:"version,omitempty"`
 	ChildID string `json:"child_id,omitempty"`
+
+	// Voice calls (see calls.go). Unlike the other events these carry the
+	// data itself: call setup can't wait for a refetch.
+	CallID string          `json:"call_id,omitempty"`
+	Kind   string          `json:"kind,omitempty"` // call_signal: accept | decline | offer | answer | ice | hangup | missed | taken
+	Data   json.RawMessage `json:"data,omitempty"`
+	Name   string          `json:"name,omitempty"` // call: who is calling
+	Ice    json.RawMessage `json:"ice,omitempty"`  // call: ICE servers for the callee
+	// ForParent limits a family event to one parent (a child calling them).
+	ForParent string `json:"for_parent,omitempty"`
 }
 
 type Hub struct {
@@ -28,7 +38,8 @@ func NewHub() *Hub {
 }
 
 func (h *Hub) sub(m map[string]map[chan Event]struct{}, key string) chan Event {
-	ch := make(chan Event, 8)
+	// Roomy: a call's ICE candidates arrive in quick bursts.
+	ch := make(chan Event, 64)
 	h.mu.Lock()
 	if m[key] == nil {
 		m[key] = map[chan Event]struct{}{}
