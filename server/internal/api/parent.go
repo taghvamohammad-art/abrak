@@ -144,6 +144,56 @@ func (s *Server) handleDeleteParent(w http.ResponseWriter, r *http.Request, p mo
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// PATCH /api/v1/parent/me {name} — a parent renames themself. The children's
+// phones get a new policy so their call buttons show the new name.
+func (s *Server) handleRenameMe(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	name := truncate(strings.TrimSpace(in.Name), 40)
+	if name == "" {
+		writeErr(w, http.StatusBadRequest, "name required")
+		return
+	}
+	type push struct {
+		device string
+		ver    int64
+	}
+	var pushes []push
+	err := s.st.Update(func(st *model.State) error {
+		me := st.Parents[p.ID]
+		if me == nil {
+			return errNotFound
+		}
+		me.Name = name
+		for _, c := range st.Children {
+			if c.FamilyID != p.FamilyID {
+				continue
+			}
+			c.PolicyVer++
+			for _, d := range st.Devices {
+				if d.ChildID == c.ID {
+					pushes = append(pushes, push{d.ID, c.PolicyVer})
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	for _, x := range pushes {
+		s.hub.PublishDevice(x.device, Event{Type: "policy", Version: x.ver})
+	}
+	s.hub.PublishFamily(p.FamilyID, Event{Type: "status"})
+	writeJSON(w, http.StatusOK, map[string]string{"name": name})
+}
+
 func (s *Server) childOf(st *model.State, p model.Parent, id string) (*model.Child, error) {
 	c := st.Children[id]
 	if c == nil || c.FamilyID != p.FamilyID {

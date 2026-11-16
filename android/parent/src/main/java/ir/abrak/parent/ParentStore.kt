@@ -9,7 +9,9 @@ class ParentStore(context: Context) {
 
     val token: String? get() = p.getString("token", null)
     val registered: Boolean get() = token != null
-    val parentName: String get() = p.getString("name", "") ?: ""
+    var parentName: String
+        get() = p.getString("name", "") ?: ""
+        set(v) = p.edit().putString("name", v).apply()
 
     fun saveRegistration(r: RegisterResponse, name: String) {
         p.edit().putString("token", r.token).putString("parent_id", r.parentId)

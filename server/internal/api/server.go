@@ -84,6 +84,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/server/version", s.parent(s.handleServerVersion))
 	m.HandleFunc("POST /api/v1/server/update", s.parent(s.handleServerUpdate))
 	m.HandleFunc("POST /api/v1/family/invite", s.parent(s.handleCreateInvite))
+	m.HandleFunc("PATCH /api/v1/parent/me", s.parent(s.handleRenameMe))
 	m.HandleFunc("DELETE /api/v1/parents/{id}", s.parent(s.handleDeleteParent))
 	m.HandleFunc("POST /api/v1/children", s.parent(s.handleCreateChild))
 	m.HandleFunc("GET /api/v1/children/{id}", s.parent(s.handleGetChild))
