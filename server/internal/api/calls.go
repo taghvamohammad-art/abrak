@@ -107,6 +107,25 @@ func (cs *calls) add(c *call) {
 	cs.m[c.ID] = c
 }
 
+// device: the child's phone in the call, "" while still ringing on all.
+func (cs *calls) device(c *call) string {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return c.DeviceID
+}
+
+// removeIfRinging ends a call that nobody answered; false if it was answered or is gone.
+func (cs *calls) removeIfRinging(id string) bool {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c := cs.m[id]
+	if c == nil || c.Active {
+		return false
+	}
+	delete(cs.m, id)
+	return true
+}
+
 func (cs *calls) remove(id string) *call {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -150,16 +169,17 @@ func iceJSON(v []ICEServer) json.RawMessage {
 // ring starts the "no answer" timer: after ringTimeout both sides hear
 // "missed" and the chat gets a "missed call" line.
 func (s *Server) ring(c *call) {
-	c.timer = time.AfterFunc(ringTimeout, func() {
-		cur := s.calls.get(c.ID)
-		if cur == nil || cur.Active {
+	t := time.AfterFunc(ringTimeout, func() {
+		if !s.calls.removeIfRinging(c.ID) {
 			return
 		}
-		s.calls.remove(c.ID)
 		s.toParent(c, Event{Type: "call_signal", Kind: "missed"})
 		s.toDevices(c, s.devicesOf(c.ChildID), Event{Type: "call_signal", Kind: "missed"})
 		s.noteMissed(c)
 	})
+	s.calls.mu.Lock()
+	c.timer = t
+	s.calls.mu.Unlock()
 }
 
 // noteMissed leaves "📞 تماس بی‌پاسخ" in the chat, from the side that called.
@@ -320,7 +340,7 @@ func (s *Server) handleDeviceSignal(w http.ResponseWriter, r *http.Request, d mo
 		return
 	}
 	c := s.calls.get(r.PathValue("id"))
-	if c == nil || c.ChildID != d.ChildID || (c.DeviceID != "" && c.DeviceID != d.ID) {
+	if c == nil || c.ChildID != d.ChildID || (s.calls.device(c) != "" && s.calls.device(c) != d.ID) {
 		writeErr(w, http.StatusGone, "call ended")
 		return
 	}
@@ -352,7 +372,7 @@ func (s *Server) signal(c *call, fromDevice bool, deviceID string, in signalIn) 
 		s.toDevices(c, others, Event{Type: "call_signal", Kind: "taken"})
 	case "decline", "hangup":
 		s.calls.remove(c.ID)
-		if fromDevice && c.DeviceID == "" {
+		if fromDevice && s.calls.device(c) == "" {
 			// Turned down on one phone while it rang on all: stop the others.
 			var others []string
 			for _, id := range s.devicesOf(c.ChildID) {
@@ -367,8 +387,8 @@ func (s *Server) signal(c *call, fromDevice bool, deviceID string, in signalIn) 
 		s.toParent(c, e)
 		return
 	}
-	if c.DeviceID != "" {
-		s.toDevices(c, []string{c.DeviceID}, e)
+	if dev := s.calls.device(c); dev != "" {
+		s.toDevices(c, []string{dev}, e)
 	} else {
 		// Still ringing on every phone (e.g. the parent hangs up first).
 		s.toDevices(c, s.devicesOf(c.ChildID), e)
