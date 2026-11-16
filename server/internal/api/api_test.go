@@ -475,3 +475,17 @@ func TestLocate(t *testing.T) {
 		t.Fatalf("location %+v", loc)
 	}
 }
+
+func TestRenameMe(t *testing.T) {
+	e := newEnv(t)
+	ptok, _, dtok, _ := e.setupFamily()
+	var before Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &before)
+	e.do("PATCH", "/api/v1/parent/me", ptok, map[string]any{"name": "  "}, 400, nil)
+	e.do("PATCH", "/api/v1/parent/me", ptok, map[string]any{"name": "بابا محمد"}, 200, nil)
+	var after Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &after)
+	if after.Version <= before.Version || after.Parents[0].Name != "بابا محمد" {
+		t.Fatalf("policy %d→%d %+v", before.Version, after.Version, after.Parents)
+	}
+}

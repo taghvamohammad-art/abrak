@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -240,15 +241,34 @@ fun SettingsScreen(app: ParentApp, state: ParentState) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("تنظیمات", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp))
+        var myName by remember { mutableStateOf(app.store.parentName) }
+        var renaming by remember { mutableStateOf(false) }
+        val renameActions = rememberActions()
 
         CardBox(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(state.overview?.family?.name?.ifBlank { null } ?: "خانواده", style = MaterialTheme.typography.titleLarge)
-                if (app.store.parentName.isNotBlank()) Text("والد: ${app.store.parentName}", style = MaterialTheme.typography.bodyLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "والد: ${myName.ifBlank { "بدون نام" }}", style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton({ renaming = true }) { Text("ویرایش نام", color = Palette.Indigo) }
+                }
                 Text(
                     if (state.offline) "اتصال به سرور: قطع" else "اتصال به سرور: برقرار",
                     style = MaterialTheme.typography.bodyMedium, color = if (state.offline) Palette.OrangeText else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        if (renaming) RenameDialog(myName, onDismiss = { renaming = false }) { name ->
+            renaming = false
+            renameActions.run("نام شما عوض شد") {
+                app.call { it.renameMe(name) }
+                app.store.parentName = name
+                myName = name
+                app.refresh()
             }
         }
 
@@ -559,4 +579,22 @@ private fun ServerCard(app: ParentApp) {
             dismissButton = { TextButton({ confirm = false }) { Text("انصراف") } },
         )
     }
+}
+
+/** Your own name, as the other parent and the children's call buttons see it. */
+@Composable
+private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("نام شما") },
+        text = {
+            OutlinedTextField(
+                name, { name = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                label = { Text("مثلاً بابا محمد") },
+            )
+        },
+        confirmButton = { TextButton({ if (name.isNotBlank()) onSave(name.trim()) }) { Text("ذخیره") } },
+        dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
+    )
 }
