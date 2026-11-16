@@ -127,6 +127,18 @@ class Admin(context: Context) {
         }
     }
 
+    /** Lets in-app calls use the microphone without asking the child. */
+    fun grantMic(): Boolean {
+        if (!isOwner) return false
+        if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) return true
+        return runCatching {
+            dpm.setPermissionGrantState(
+                component, ctx.packageName, Manifest.permission.RECORD_AUDIO,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+            )
+        }.getOrDefault(false)
+    }
+
     /** Lets the chat camera work without asking the child; false when not device owner. */
     fun grantCamera(): Boolean {
         if (!isOwner) return false

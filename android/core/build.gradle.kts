@@ -50,5 +50,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.79")
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("androidx.core:core-ktx:1.15.0")
+    // Voice calls: Google's WebRTC (Opus audio, echo cancelling, ICE/TURN).
+    api("io.github.webrtc-sdk:android:125.6422.06")
     testImplementation("junit:junit:4.13.2")
 }

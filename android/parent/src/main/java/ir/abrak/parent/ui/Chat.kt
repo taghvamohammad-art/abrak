@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import ir.abrak.core.ChatMessage
 import ir.abrak.core.Photos
 import ir.abrak.parent.R
 import ir.abrak.ui.ChatPhoto
+import kotlinx.coroutines.launch
 import ir.abrak.parent.Format
 import ir.abrak.parent.Notifier
 import ir.abrak.parent.ParentApp
@@ -114,8 +116,22 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
     LaunchedEffect(messages?.size) { messages?.let { if (it.isNotEmpty()) list.animateScrollToItem(it.lastIndex) } }
 
     val name = details[id]?.name ?: app.state.value.overview?.children?.firstOrNull { it.id == id }?.name.orEmpty()
+    // In-app voice call to the child's phone (needs the microphone once).
+    val messenger = LocalMessenger.current
+    val callScope = rememberCoroutineScope()
+    fun placeCall() {
+        callScope.launch { app.startCall(id, name)?.let { messenger.show(it) } }
+    }
+    val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) placeCall() else messenger.show("برای تماس، اجازه‌ی میکروفون لازم است")
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(name, back, "پیام‌ها")
+        TopBar(name, back, "پیام‌ها") {
+            SquareButton(R.drawable.ic_phone, "تماس", {
+                if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) placeCall()
+                else mic.launch(android.Manifest.permission.RECORD_AUDIO)
+            })
+        }
         val m = messages
         when {
             m == null && failed -> Box(Modifier.padding(16.dp)) {

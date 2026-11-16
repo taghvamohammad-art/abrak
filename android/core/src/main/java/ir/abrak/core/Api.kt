@@ -117,6 +117,11 @@ open class ApiClient(private val server: ServerConfig, private val token: String
     }.flowOn(Dispatchers.IO)
 }
 
+private fun signalBody(kind: String, data: kotlinx.serialization.json.JsonElement?): JsonObject = buildJsonObject {
+    put("kind", kind)
+    if (data != null) put("data", data)
+}
+
 private fun enc(s: String): String = java.net.URLEncoder.encode(s.trim(), "UTF-8")
 
 private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject {
@@ -198,6 +203,9 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
 
     suspend fun pairing(id: String): PairingCode = post("/api/v1/children/$id/pairing", null, PairingCode.serializer())
     suspend fun deleteDevice(id: String) = send("DELETE", "/api/v1/devices/$id", null)
+    suspend fun startCall(childId: String): StartedCall = post("/api/v1/children/$childId/calls", null, StartedCall.serializer())
+    suspend fun callSignal(callId: String, kind: String, data: kotlinx.serialization.json.JsonElement?) =
+        send("POST", "/api/v1/calls/$callId/signal", signalBody(kind, data))
     suspend fun locate(childId: String): LocateReply = post("/api/v1/children/$childId/locate", null, LocateReply.serializer())
     suspend fun updateDevice(id: String): DeviceUpdateReply =
         post("/api/v1/devices/$id/update", null, DeviceUpdateReply.serializer())
@@ -240,6 +248,10 @@ class DeviceApi(server: ServerConfig, token: String?) : ApiClient(server, token)
         "POST", "/api/v1/device/location",
         obj("lat" to lat, "lon" to lon, "accuracy_m" to accuracyM, "provider" to provider, "time" to timeMs),
     )
+    suspend fun startCall(parentId: String): StartedCall =
+        post("/api/v1/device/calls", obj("parent_id" to parentId), StartedCall.serializer())
+    suspend fun callSignal(callId: String, kind: String, data: kotlinx.serialization.json.JsonElement?) =
+        send("POST", "/api/v1/device/calls/$callId/signal", signalBody(kind, data))
     suspend fun sendLocationError(reason: String) = send("POST", "/api/v1/device/location", obj("error" to reason))
 
     fun deviceEvents(): Flow<ServerEvent> = events("/api/v1/device/events")
