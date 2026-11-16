@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -276,27 +277,36 @@ fun CallButtons(contacts: List<Contact>, kid: Boolean) {
     note?.let {
         Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
     }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (p in parents) {
-            Text(
-                "🎧 تماس با ${p.name.ifBlank { "بابا یا مامان" }}",
-                color = Color.White, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF22B573))
-                    .clickable {
-                        note = null
-                        scope.launch { note = app.callParent(p.id, p.name.ifBlank { "بابا یا مامان" }) }
-                    }.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+    // Two rows: in-app calls on top, phone calls below; buttons share the width.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (parents.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in parents) {
+                val name = p.name.ifBlank { "بابا یا مامان" }
+                CallChip("🎧 $name", Color.White, Color(0xFF22B573), Modifier.weight(1f)) {
+                    note = null
+                    scope.launch { note = app.callParent(p.id, name) }
+                }
+            }
         }
-        for (c in contacts) {
-            Text(
-                "📞 زنگ به ${c.name.ifBlank { Fa.digits(c.phone) }}",
-                color = if (kid) Palette.Sky else Palette.Night, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(if (kid) Palette.Moon else Palette.Mint)
-                    .clickable { call(ctx, c.phone) }.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+        if (contacts.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (c in contacts) {
+                CallChip(
+                    "📞 ${c.name.ifBlank { Fa.digits(c.phone) }}",
+                    if (kid) Palette.Sky else Palette.Night, if (kid) Palette.Moon else Palette.Mint, Modifier.weight(1f),
+                ) { call(ctx, c.phone) }
+            }
         }
     }
+}
+
+@Composable
+private fun CallChip(text: String, fg: Color, bg: Color, modifier: Modifier, onClick: () -> Unit) {
+    Text(
+        text, color = fg, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = modifier.clip(RoundedCornerShape(16.dp)).background(bg).clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+    )
 }
 
 /** Calls directly when allowed (granted by the device owner); otherwise opens the dialer with the number. */
