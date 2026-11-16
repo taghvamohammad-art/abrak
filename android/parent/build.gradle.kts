@@ -16,6 +16,8 @@ android {
         targetSdk = 35
         versionCode = ciVersion
         versionName = "0.1.$ciVersion"
+        // WebRTC's native code: only the phone ABIs, to keep the app small.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     signingConfigs {
         create("release") {

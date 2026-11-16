@@ -113,6 +113,7 @@ class GuardService : LifecycleService() {
                         "unpaired" -> app.refreshPolicy(Long.MAX_VALUE) // 401 → release
                         "update" -> app.scope.launch { app.updateNow() }
                         "locate" -> app.scope.launch { app.answerLocate() }
+                        "call", "call_signal" -> app.onCallEvent(ev)
                     }
                 }
             } catch (e: ApiException) {

@@ -178,5 +178,14 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+        <!-- In-app voice call page; shows over the lock screen. -->
+        <activity
+            android:name=".ui.CallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Abrak" />
     </application>
 </manifest>

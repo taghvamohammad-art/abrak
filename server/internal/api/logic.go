@@ -40,6 +40,13 @@ type Policy struct {
 	ServerTime    int64       `json:"server_time"` // unix ms, for clock-tamper detection
 	// The parent said no to a time request today: no more asking until tomorrow.
 	RequestsClosed bool `json:"requests_closed,omitempty"`
+	// The family's parents, for the child's "call" buttons.
+	Parents []PolicyParent `json:"parents"`
+}
+
+type PolicyParent struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
@@ -60,7 +67,21 @@ func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
 		Rules:          c.Rules,
 		ServerTime:     s.cfg.Now().UnixMilli(),
 		RequestsClosed: s.deniedToday(st, c),
+		Parents:        policyParents(st, c.FamilyID),
 	}
+}
+
+func policyParents(st *model.State, familyID string) []PolicyParent {
+	out := []PolicyParent{}
+	for _, p := range st.Parents {
+		if p.FamilyID == familyID {
+			out = append(out, PolicyParent{ID: p.ID, Name: p.Name})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].Name < out[j].Name || (out[i].Name == out[j].Name && out[i].ID < out[j].ID)
+	})
+	return out
 }
 
 // deniedToday: a time request of this child was turned down today (family time).

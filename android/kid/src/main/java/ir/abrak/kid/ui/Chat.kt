@@ -260,12 +260,34 @@ private fun clock(created: String): String? = runCatching {
     Fa.digits("%02d:%02d".format(java.util.Locale.ROOT, t.hour, t.minute))
 }.getOrNull()
 
-/** Call buttons for the numbers the parent allowed. */
+/**
+ * Call buttons: first an in-app call to each parent (works on Wi-Fi, without
+ * phone credit), then the phone numbers the parent allowed.
+ */
 @Composable
 fun CallButtons(contacts: List<Contact>, kid: Boolean) {
-    if (contacts.isEmpty()) return
     val ctx = LocalContext.current
+    val app = KidApp.get(ctx)
+    val state by app.state.collectAsStateWithLifecycle()
+    val parents = state.policy?.parents.orEmpty()
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    if (contacts.isEmpty() && parents.isEmpty()) return
+    note?.let {
+        Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+    }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (p in parents) {
+            Text(
+                "🎧 تماس با ${p.name.ifBlank { "بابا یا مامان" }}",
+                color = Color.White, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF22B573))
+                    .clickable {
+                        note = null
+                        scope.launch { note = app.callParent(p.id, p.name.ifBlank { "بابا یا مامان" }) }
+                    }.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
         for (c in contacts) {
             Text(
                 "📞 زنگ به ${c.name.ifBlank { Fa.digits(c.phone) }}",

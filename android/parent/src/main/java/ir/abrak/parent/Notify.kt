@@ -31,6 +31,7 @@ object Notifier {
     const val CH_REQUESTS = "requests"
     const val CH_ALERTS = "alerts"
     const val CH_MESSAGES = "messages"
+    const val CH_CALLS = "calls"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -38,6 +39,10 @@ object Notifier {
         nm.createNotificationChannel(NotificationChannel(CH_ALERTS, ctx.getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_MESSAGES, ctx.getString(R.string.channel_messages), NotificationManager.IMPORTANCE_HIGH))
         nm.createNotificationChannel(NotificationChannel(CH_LIVE, ctx.getString(R.string.channel_live), NotificationManager.IMPORTANCE_MIN))
+        // Silent: the call page plays the ringtone itself.
+        nm.createNotificationChannel(
+            NotificationChannel(CH_CALLS, "تماس‌ها", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null) },
+        )
     }
 
     fun allowed(ctx: Context): Boolean {

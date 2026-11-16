@@ -342,6 +342,78 @@ class KidApp : Application() {
         _messages.value = _messages.value + m
     }
 
+    // ---- voice calls (ir.abrak.core.Calls does the audio) ----
+
+    val callSignaling = ir.abrak.core.CallSignaling { id, kind, data ->
+        (api() ?: throw java.io.IOException("سرور در دسترس نیست")).callSignal(id, kind, data)
+    }
+
+    /** The child calls one parent in the app. Returns a short note when it can't start. */
+    suspend fun callParent(parentId: String, name: String): String? {
+        if (ir.abrak.core.Calls.active) return null
+        admin.grantMic()
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return "ابرک اجازه‌ی میکروفون ندارد"
+        }
+        val api = api() ?: return "اینترنت وصل نیست"
+        val c = try {
+            api.startCall(parentId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ir.abrak.core.ApiException) {
+            return when (e.code) {
+                409 -> "الان مشغوله، کمی بعد دوباره زنگ بزن"
+                404 -> "سرور هنوز به‌روز نشده"
+                else -> "تماس برقرار نشد"
+            }
+        } catch (e: Exception) {
+            return "اینترنت وصل نیست"
+        }
+        ir.abrak.core.Calls.outgoing(this, c.callId, name, c.iceServers, callSignaling)
+        openCallScreen()
+        return null
+    }
+
+    /** "call" (a parent is calling) and "call_signal" events from the server. */
+    fun onCallEvent(ev: ir.abrak.core.ServerEvent) {
+        when (ev.type) {
+            "call" -> {
+                admin.grantMic()
+                val who = ev.name.ifBlank { "بابا یا مامان" }
+                if (ir.abrak.core.Calls.incoming(this, ev.callId, who, ev.ice, callSignaling)) openCallScreen()
+            }
+            "call_signal" -> ir.abrak.core.Calls.onSignal(ev.callId, ev.kind, ev.data)
+        }
+    }
+
+    /** Puts the call page on screen, over anything (device owner), else via a full-screen notification. */
+    fun openCallScreen() {
+        val intent = Intent(this, ir.abrak.kid.ui.CallActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val direct = runCatching { startActivity(intent) }.isSuccess
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        if (direct && ir.abrak.core.Calls.state.value?.outgoing == true) return
+        val full = android.app.PendingIntent.getActivity(
+            this, 9, intent, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(this, CH_ALERTS)
+            .setSmallIcon(R.drawable.ic_abrak)
+            .setContentTitle(ir.abrak.core.Calls.state.value?.peer ?: "تماس")
+            .setContentText("زنگ می‌زند…")
+            .setContentIntent(full)
+            .setFullScreenIntent(full, true)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_CALL)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MAX)
+            .setTimeoutAfter(50_000)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(NOTIF_CALL, n) }
+    }
+
+    fun cancelCallNotification() {
+        runCatching { getSystemService(NotificationManager::class.java)?.cancel(NOTIF_CALL) }
+    }
+
     private val locating = Mutex()
 
     /** A parent asked "where is it now?": answer with one fresh position, or why not. */
@@ -435,6 +507,7 @@ class KidApp : Application() {
         const val CH_GUARD = "guard"
         const val CH_ALERTS = "alerts"
         private const val NOTIF_MESSAGE = 3
+        private const val NOTIF_CALL = 4
         fun get(c: Context): KidApp = c.applicationContext as KidApp
     }
 }

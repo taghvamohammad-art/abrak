@@ -2,6 +2,7 @@ package ir.abrak.parent
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import ir.abrak.core.ApiException
 import ir.abrak.core.ChildDetail
@@ -198,6 +199,10 @@ class ParentApp : Application() {
                     notifySoon()
                     ParentApi(server, store.token).parentEvents().collect { ev ->
                         backoff = 2_000L
+                        if (ev.type == "call" || ev.type == "call_signal") {
+                            onCallEvent(ev)
+                            return@collect
+                        }
                         _events.tryEmit(ev)
                         if (ev.type != "hello") notifySoon()
                         if (foreground) {
@@ -267,8 +272,79 @@ class ParentApp : Application() {
         packageManager.getPackageInfo(packageName, 0).versionName
     }.getOrNull() ?: ""
 
+    // ---- voice calls (ir.abrak.core.Calls does the audio) ----
+
+    val callSignaling = ir.abrak.core.CallSignaling { id, kind, data -> call { it.callSignal(id, kind, data) } }
+
+    /** Calls a child's phone. Returns a short note when it can't start. */
+    suspend fun startCall(childId: String, name: String): String? {
+        if (ir.abrak.core.Calls.active) return null
+        val c = try {
+            call { it.startCall(childId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ir.abrak.core.ApiException) {
+            return when {
+                e.code == 409 && e.message.orEmpty().contains("busy") -> "الان در تماس دیگری است"
+                e.code == 409 -> "گوشی $name الان وصل نیست"
+                e.code == 404 || e.code == 405 -> "سرور هنوز به‌روز نشده؛ اول سرور را به‌روز کنید"
+                else -> "تماس برقرار نشد"
+            }
+        } catch (e: Exception) {
+            return "اتصال به سرور برقرار نشد"
+        }
+        ir.abrak.core.Calls.outgoing(this, c.callId, name, c.iceServers, callSignaling)
+        openCallScreen(ring = false)
+        return null
+    }
+
+    private fun onCallEvent(ev: ir.abrak.core.ServerEvent) {
+        when (ev.type) {
+            "call" -> {
+                val who = ev.name.ifBlank { "فرزندتان" }
+                if (ir.abrak.core.Calls.incoming(this, ev.callId, who, ev.ice, callSignaling)) openCallScreen(ring = true)
+            }
+            "call_signal" -> {
+                ir.abrak.core.Calls.onSignal(ev.callId, ev.kind, ev.data)
+                if (!ir.abrak.core.Calls.active) cancelCallNotification()
+            }
+        }
+    }
+
+    /**
+     * Shows the call page. A ringing call also gets a full-screen notification,
+     * which is what wakes the phone and opens the page when the app is closed.
+     */
+    private fun openCallScreen(ring: Boolean) {
+        val intent = Intent(this, ir.abrak.parent.ui.CallActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (foreground || !ring) runCatching { startActivity(intent) }
+        if (!ring) return
+        val nm = getSystemService(android.app.NotificationManager::class.java) ?: return
+        val full = android.app.PendingIntent.getActivity(
+            this, 11, intent, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(this, Notifier.CH_CALLS)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(ir.abrak.core.Calls.state.value?.peer ?: "تماس")
+            .setContentText("زنگ می‌زند…")
+            .setContentIntent(full)
+            .setFullScreenIntent(full, true)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_CALL)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .setTimeoutAfter(50_000)
+            .build()
+        runCatching { nm.notify(NOTIF_CALL, n) }
+    }
+
+    fun cancelCallNotification() {
+        runCatching { getSystemService(android.app.NotificationManager::class.java)?.cancel(NOTIF_CALL) }
+    }
+
     companion object {
         const val TAG = "Kodakban"
         fun get(c: Context): ParentApp = c.applicationContext as ParentApp
+        private const val NOTIF_CALL = 9001
     }
 }

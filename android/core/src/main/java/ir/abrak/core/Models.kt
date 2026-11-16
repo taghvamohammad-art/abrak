@@ -92,6 +92,8 @@ data class Policy(
     @SerialName("server_time") val serverTime: Long = 0,
     /** The parent turned down a time request on [date]: no more asking that day. */
     @SerialName("requests_closed") val requestsClosed: Boolean = false,
+    /** The family's parents, for the child's in-app call buttons. */
+    val parents: List<PolicyParent> = emptyList(),
 )
 
 // ---- parent API ----
@@ -293,7 +295,27 @@ data class DeviceUpdateReply(
 )
 
 @Serializable
-data class ServerEvent(val type: String, val version: Long = 0, @SerialName("child_id") val childId: String = "")
+data class ServerEvent(
+    val type: String,
+    val version: Long = 0,
+    @SerialName("child_id") val childId: String = "",
+    // Voice calls: "call" rings, "call_signal" carries kind + data.
+    @SerialName("call_id") val callId: String = "",
+    val kind: String = "",
+    val data: kotlinx.serialization.json.JsonElement? = null,
+    val name: String = "",
+    val ice: List<IceServer> = emptyList(),
+)
+
+/** One STUN/TURN server for a call (credentials are short-lived). */
+@Serializable
+data class IceServer(val urls: List<String> = emptyList(), val username: String = "", val credential: String = "")
+
+@Serializable
+data class StartedCall(@SerialName("call_id") val callId: String, @SerialName("ice_servers") val iceServers: List<IceServer> = emptyList())
+
+@Serializable
+data class PolicyParent(val id: String, val name: String = "")
 
 // ---- signed files ----
 
