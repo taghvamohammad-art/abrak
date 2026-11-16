@@ -105,6 +105,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/children/{id}/locate", s.parent(s.handleLocate))
 	m.HandleFunc("GET /api/v1/calls/ice", s.parent(s.handleParentICE))
 	m.HandleFunc("POST /api/v1/children/{id}/calls", s.parent(s.handleParentCall))
+	m.HandleFunc("POST /api/v1/parents/{id}/calls", s.parent(s.handleParentToParent))
 	m.HandleFunc("POST /api/v1/calls/{id}/signal", s.parent(s.handleParentSignal))
 	m.HandleFunc("GET /api/v1/requests", s.parent(s.handleListRequests))
 	m.HandleFunc("POST /api/v1/requests/{id}/approve", s.parent(s.handleDecide(true)))

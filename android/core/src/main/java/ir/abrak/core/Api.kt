@@ -204,6 +204,7 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     suspend fun pairing(id: String): PairingCode = post("/api/v1/children/$id/pairing", null, PairingCode.serializer())
     suspend fun deleteDevice(id: String) = send("DELETE", "/api/v1/devices/$id", null)
     suspend fun startCall(childId: String): StartedCall = post("/api/v1/children/$childId/calls", null, StartedCall.serializer())
+    suspend fun callParent(parentId: String): StartedCall = post("/api/v1/parents/$parentId/calls", null, StartedCall.serializer())
     suspend fun callSignal(callId: String, kind: String, data: kotlinx.serialization.json.JsonElement?) =
         send("POST", "/api/v1/calls/$callId/signal", signalBody(kind, data))
     suspend fun locate(childId: String): LocateReply = post("/api/v1/children/$childId/locate", null, LocateReply.serializer())
