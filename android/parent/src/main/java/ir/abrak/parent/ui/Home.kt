@@ -158,6 +158,30 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
             Box(side) { ChildCard(c, details[c.id], tintOf(o, c.id)) { go(Screen.Child(c.id)) } }
         }
 
+        // In-app calls to the other parent(s).
+        val others = o.parents.filter { it.id != o.me }
+        if (others.isNotEmpty()) item {
+            val caller = rememberCaller(app)
+            Row(side, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (p in others) {
+                    CardBox(Modifier.weight(1f), radius = 22.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Avatar(p.name, Palette.VioletSoft, Palette.Violet, size = 36)
+                            Text(
+                                p.name.ifBlank { "والد دیگر" }, style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                            )
+                            SquareButton(
+                                R.drawable.ic_phone, "تماس با ${p.name}",
+                                { caller { app.callParent(p.id, p.name.ifBlank { "والد دیگر" }) } },
+                                size = 40, radius = 14, iconSize = 18,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (o.children.isNotEmpty()) item {
             val devices = o.children.flatMap { it.devices }
             val healthy = o.unackedAlerts == 0 && devices.all { it.permissionsOk }

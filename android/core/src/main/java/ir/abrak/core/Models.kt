@@ -222,6 +222,8 @@ data class FamilyOverview(
     val me: String = "",
     /** This parent owns the server and may create codes for new families. */
     val owner: Boolean = false,
+    /** The family's admin (its first parent): only they remove parents or a child's phone. */
+    val admin: String = "",
 )
 
 @Serializable

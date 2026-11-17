@@ -400,29 +400,7 @@ private fun FamilyCards(app: ParentApp, state: ParentState) {
     var code by remember { mutableStateOf<Pair<Boolean, InviteCode>?>(null) } // (newFamily, code)
     var remove by remember { mutableStateOf<ParentInfo?>(null) }
     // In-app call to the other parent (the microphone is asked for once).
-    var callTo by remember { mutableStateOf<ParentInfo?>(null) }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val messenger = LocalMessenger.current
-    val callScope = androidx.compose.runtime.rememberCoroutineScope()
-    fun place(p: ParentInfo) {
-        callScope.launch { app.callParent(p.id, p.name)?.let { messenger.show(it) } }
-    }
-    val mic = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { ok ->
-        val p = callTo
-        callTo = null
-        if (ok && p != null) place(p) else if (!ok) messenger.show("برای تماس، اجازه‌ی میکروفون لازم است")
-    }
-    LaunchedEffect(callTo) {
-        val p = callTo ?: return@LaunchedEffect
-        if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            callTo = null
-            place(p)
-        } else {
-            mic.launch(android.Manifest.permission.RECORD_AUDIO)
-        }
-    }
+    val caller = rememberCaller(app)
 
     CardBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -430,10 +408,12 @@ private fun FamilyCards(app: ParentApp, state: ParentState) {
             for (p in o.parents) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Avatar(p.name, Palette.VioletSoft, Palette.Violet, size = 36)
-                    Text(p.name + if (p.id == o.me) " (این گوشی)" else "", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        p.name + (if (p.id == o.admin) " · مدیر خانواده" else "") + if (p.id == o.me) " (این گوشی)" else "", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     if (p.id != o.me) {
-                        SquareButton(R.drawable.ic_phone, "تماس با ${p.name}", { callTo = p }, size = 40, radius = 14, iconSize = 18)
-                        TextButton({ remove = p }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                        SquareButton(R.drawable.ic_phone, "تماس با ${p.name}", { caller { app.callParent(p.id, p.name) } }, size = 40, radius = 14, iconSize = 18)
+                        // Only the family's admin (who invited the others) may remove a parent.
+                        if (o.admin.isBlank() || o.me == o.admin) TextButton({ remove = p }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }

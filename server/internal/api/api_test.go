@@ -489,3 +489,32 @@ func TestRenameMe(t *testing.T) {
 		t.Fatalf("policy %d→%d %+v", before.Version, after.Version, after.Parents)
 	}
 }
+
+// Only the family's first parent may remove another parent or a child's phone.
+func TestFamilyAdmin(t *testing.T) {
+	e := newEnv(t)
+	dad, _, _, did := e.setupFamily()
+	var inv struct{ Code string }
+	e.do("POST", "/api/v1/family/invite", dad, map[string]any{}, 200, &inv)
+	var reg struct{ Token string }
+	e.do("POST", "/api/v1/parent/register", "", map[string]any{"setup_code": inv.Code, "name": "مامان"}, 200, &reg)
+	mom := reg.Token
+	var fam struct {
+		Admin   string
+		Me      string
+		Parents []struct{ ID, Name string }
+	}
+	e.do("GET", "/api/v1/family", mom, nil, 200, &fam)
+	var dadID string
+	for _, p := range fam.Parents {
+		if p.Name == "بابا" {
+			dadID = p.ID
+		}
+	}
+	if fam.Admin != dadID || fam.Me == dadID {
+		t.Fatalf("admin %q dad %q me %q", fam.Admin, dadID, fam.Me)
+	}
+	e.do("DELETE", "/api/v1/parents/"+dadID, mom, nil, 403, nil)
+	e.do("DELETE", "/api/v1/devices/"+did, mom, nil, 403, nil)
+	e.do("DELETE", "/api/v1/parents/"+fam.Me, dad, nil, 204, nil)
+}
