@@ -155,7 +155,9 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
         }
         // Children first, then the family TVs.
         items(o.children.sortedBy { it.isTv }, key = { "c" + it.id }) { c ->
-            Box(side) { ChildCard(c, details[c.id], tintOf(o, c.id)) { go(Screen.Child(c.id)) } }
+            val caller = rememberCaller(app)
+            val call = if (!c.isTv && c.devices.isNotEmpty()) ({ caller { app.startCall(c.id, c.name) } }) else null
+            Box(side) { ChildCard(c, details[c.id], tintOf(o, c.id), call) { go(Screen.Child(c.id)) } }
         }
 
         // In-app calls to the other parent(s).
@@ -314,7 +316,7 @@ private fun RequestCard(q: TimeRequest, child: String, busy: Boolean, onApprove:
 }
 
 @Composable
-private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onClick: () -> Unit) {
+private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onCall: (() -> Unit)?, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(tint.bg).clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -350,6 +352,8 @@ private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onClick
                 Text(now, style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp), color = tint.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        // In-app call to the child's phone, right from the card.
+        if (onCall != null) SquareButton(R.drawable.ic_phone, "تماس با ${c.name}", onCall, size = 42, radius = 14, iconSize = 19)
     }
 }
 
