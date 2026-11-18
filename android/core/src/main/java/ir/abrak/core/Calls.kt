@@ -148,8 +148,8 @@ object Calls {
     fun toggleSpeaker() {
         val s = _state.value ?: return
         val on = !s.speaker
-        audio()?.let { @Suppress("DEPRECATION") it.isSpeakerphoneOn = on }
         _state.value = s.copy(speaker = on)
+        route()
     }
 
     /** The call screen was closed after the end. */
@@ -219,9 +219,9 @@ object Calls {
             audio()?.let {
                 savedAudioMode = it.mode
                 it.mode = AudioManager.MODE_IN_COMMUNICATION
-                @Suppress("DEPRECATION")
-                it.isSpeakerphoneOn = _state.value?.speaker == true
+                it.registerAudioDeviceCallback(deviceWatch, android.os.Handler(android.os.Looper.getMainLooper()))
             }
+            route()
         } catch (e: Throwable) {
             Log.w(TAG, "audio: ${e.message}")
             fail()
@@ -385,10 +385,74 @@ object Calls {
         pc = null; source = null; track = null; factory = null; adm = null
         pendingIce.clear()
         audio()?.let {
-            @Suppress("DEPRECATION")
-            it.isSpeakerphoneOn = false
+            runCatching { it.unregisterAudioDeviceCallback(deviceWatch) }
+            unroute(it)
             it.mode = savedAudioMode
         }
+    }
+
+    // ---- where the sound goes ----
+
+    /** A headset plugged in or paired mid-call takes the sound over. */
+    private val deviceWatch = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = route()
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = route()
+    }
+
+    private var scoOn = false
+
+    /**
+     * Speaker if the speaker button is on; otherwise a Bluetooth headset,
+     * then a wired one (or USB), then the earpiece.
+     */
+    private fun route() {
+        val am = audio() ?: return
+        if (pc == null) return
+        val speaker = _state.value?.speaker == true
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val devices = am.availableCommunicationDevices
+            fun find(vararg types: Int) = types.firstNotNullOfOrNull { t -> devices.firstOrNull { it.type == t } }
+            val target = if (speaker) find(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+            else find(
+                android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
+                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+                android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
+            )
+            if (target != null) {
+                if (am.communicationDevice?.id != target.id) runCatching { am.setCommunicationDevice(target) }
+            } else am.clearCommunicationDevice()
+            return
+        }
+        @Suppress("DEPRECATION")
+        run {
+            val outs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            val bt = outs.any { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+            val useBt = !speaker && bt && am.isBluetoothScoAvailableOffCall
+            if (useBt && !scoOn) {
+                runCatching { am.startBluetoothSco(); am.isBluetoothScoOn = true; scoOn = true }
+            } else if (!useBt && scoOn) {
+                runCatching { am.isBluetoothScoOn = false; am.stopBluetoothSco() }
+                scoOn = false
+            }
+            // A wired headset needs nothing: off the speaker, Android picks it.
+            am.isSpeakerphoneOn = speaker
+        }
+    }
+
+    private fun unroute(am: AudioManager) {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            runCatching { am.clearCommunicationDevice() }
+        } else {
+            @Suppress("DEPRECATION")
+            run {
+                if (scoOn) runCatching { am.isBluetoothScoOn = false; am.stopBluetoothSco() }
+                am.isSpeakerphoneOn = false
+            }
+        }
+        scoOn = false
     }
 
     // ---- sounds ----
