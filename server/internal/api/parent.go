@@ -58,6 +58,9 @@ func (s *Server) handleParentRegister(w http.ResponseWriter, r *http.Request) {
 			}
 			p = model.Parent{ID: newID("par"), FamilyID: famID, Name: in.Name, TokenHash: hashToken(tok), Created: now}
 			st.Parents[p.ID] = &p
+			if inv.NewFamily {
+				st.Families[famID].AdminID = p.ID
+			}
 			return nil
 		}
 		if st.SetupCode == "" || subtle.ConstantTimeCompare([]byte(st.SetupCode), []byte(code)) != 1 {
@@ -70,6 +73,7 @@ func (s *Server) handleParentRegister(w http.ResponseWriter, r *http.Request) {
 		st.Families[fam.ID] = fam
 		p = model.Parent{ID: newID("par"), FamilyID: fam.ID, Name: in.Name, TokenHash: hashToken(tok), Created: now, Owner: true}
 		st.Parents[p.ID] = &p
+		fam.AdminID = p.ID
 		st.SetupCode = ""
 		return nil
 	})
@@ -134,6 +138,9 @@ func (s *Server) handleDeleteParent(w http.ResponseWriter, r *http.Request, p mo
 		if x.ID == p.ID {
 			return invalid("you can't remove yourself")
 		}
+		if familyAdmin(st, p.FamilyID) != p.ID {
+			return errForbidden
+		}
 		delete(st.Parents, id)
 		return nil
 	})
@@ -194,6 +201,30 @@ func (s *Server) handleRenameMe(w http.ResponseWriter, r *http.Request, p model.
 	writeJSON(w, http.StatusOK, map[string]string{"name": name})
 }
 
+// familyAdmin: the parent who started the family (the earliest one); they
+// invited the others and alone may remove a parent or a child's phone.
+func familyAdmin(st *model.State, familyID string) string {
+	if f := st.Families[familyID]; f != nil && f.AdminID != "" && st.Parents[f.AdminID] != nil {
+		return f.AdminID
+	}
+	var first *model.Parent
+	for _, x := range st.Parents {
+		if x.FamilyID != familyID {
+			continue
+		}
+		if x.Owner { // the server's owner started their family
+			return x.ID
+		}
+		if first == nil || x.Created.Before(first.Created) || (x.Created.Equal(first.Created) && x.ID < first.ID) {
+			first = x
+		}
+	}
+	if first == nil {
+		return ""
+	}
+	return first.ID
+}
+
 func (s *Server) childOf(st *model.State, p model.Parent, id string) (*model.Child, error) {
 	c := st.Children[id]
 	if c == nil || c.FamilyID != p.FamilyID {
@@ -212,9 +243,13 @@ func (s *Server) handleFamily(w http.ResponseWriter, r *http.Request, p model.Pa
 		Parents  []ParentInfo         `json:"parents"`
 		Me       string               `json:"me"`
 		Owner    bool                 `json:"owner"`
+		// Admin is the family's first parent: the only one who may remove
+		// other parents or disconnect a child's phone.
+		Admin string `json:"admin"`
 	}
 	out.Me, out.Owner = p.ID, p.Owner
 	s.st.View(func(st *model.State) error {
+		out.Admin = familyAdmin(st, p.FamilyID)
 		f := *st.Families[p.FamilyID]
 		out.Family = &f
 		out.Children = []ChildSummary{}
@@ -546,6 +581,9 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request, p mo
 		}
 		if _, err := s.childOf(st, p, d.ChildID); err != nil {
 			return err
+		}
+		if familyAdmin(st, p.FamilyID) != p.ID {
+			return errForbidden
 		}
 		delete(st.Devices, d.ID)
 		return nil

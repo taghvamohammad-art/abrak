@@ -304,6 +304,9 @@ type apiError struct {
 
 var errNotFound = errors.New("not found")
 
+// errForbidden: allowed only for the family's admin (its first parent).
+var errForbidden = errors.New("only the family admin may do this")
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
@@ -319,6 +322,8 @@ func writeStoreErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
+	case errors.Is(err, errForbidden):
+		writeErr(w, http.StatusForbidden, err.Error())
 	case errors.As(err, &ve):
 		writeErr(w, http.StatusBadRequest, ve.msg)
 	default:

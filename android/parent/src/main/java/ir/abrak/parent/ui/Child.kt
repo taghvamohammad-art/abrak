@@ -211,10 +211,17 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            for (device in d.devices) DeviceCard(device, labels, thing) { unpair = device }
+            // Only the family's admin may disconnect a phone.
+            val ov = app.state.value.overview
+            val admin = ov == null || ov.admin.isBlank() || ov.me == ov.admin
+            for (device in d.devices) DeviceCard(device, labels, thing, if (admin) ({ unpair = device }) else null)
             val newCode = { actions.run { pairing = app.call { it.pairing(id) } } }
             if (d.devices.isEmpty()) PrimaryButton("گرفتن کد اتصال", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
             else if (!tv) SoftButton("اتصال یک گوشی دیگر", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
+            // Install and connect ابرک through a cable from this phone (USB OTG).
+            if (!tv && app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
+                SoftButton("نصب ابرک با کابل از همین گوشی", { go(Screen.UsbInstall(id)) }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Indigo)
+            }
             if (!tv) TextButton({ edit = true }, Modifier.fillMaxWidth()) { Text("ویرایش نام و سال تولد", color = Palette.Indigo) }
         }
     }
@@ -311,7 +318,7 @@ private fun AdjustButton(text: String, bg: Color, fg: Color, modifier: Modifier,
 }
 
 @Composable
-private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, thing: String, onUnpair: () -> Unit) {
+private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, thing: String, onUnpair: (() -> Unit)?) {
     CardBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -335,7 +342,7 @@ private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, thing: S
                 if (dev.policyApplied) "آخرین تغییرها روی $thing اعمال شده" else "آخرین تغییرها هنوز به $thing نرسیده",
                 style = MaterialTheme.typography.bodyMedium, color = if (dev.policyApplied) Palette.GreenText else Palette.OrangeText,
             )
-            TextButton(onUnpair) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
+            if (onUnpair != null) TextButton(onUnpair) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
         }
     }
 }

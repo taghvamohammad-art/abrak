@@ -90,6 +90,11 @@ class Updater(
         Download(target, rel, false, full.size.toLong())
     }
 
+    /** The whole APK of [rel] (no patch), hash-checked — e.g. to install ابرک over USB. */
+    suspend fun downloadFull(rel: UpdateRelease): ByteArray = withContext(Dispatchers.IO) {
+        fetchFile(rel.apk.sha256, rel.apk.url, rel.apk.size)
+    }
+
     /** Commits the APK. Without device-owner rights Android asks the user. */
     fun install(apk: File) {
         val pi = context.packageManager.packageInstaller

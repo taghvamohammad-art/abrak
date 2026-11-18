@@ -65,6 +65,9 @@ type Family struct {
 	Name     string    `json:"name"`
 	Timezone string    `json:"timezone"`
 	Created  time.Time `json:"created"`
+	// AdminID: the parent who started the family. Older families have none;
+	// their earliest parent counts instead.
+	AdminID string `json:"admin_id,omitempty"`
 }
 
 type Parent struct {
