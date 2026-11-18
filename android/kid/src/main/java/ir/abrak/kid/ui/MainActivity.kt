@@ -1,6 +1,7 @@
 package ir.abrak.kid.ui
 
 import android.Manifest
+import androidx.lifecycle.lifecycleScope
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -88,6 +89,25 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_CHAT, false)) chatOpen = true
+        pairFromIntent(intent)
+    }
+
+    /**
+     * USB install from کودک‌بان: it starts this screen over adb with the
+     * pairing code and PIN, so nobody has to type them on the child's phone.
+     */
+    private fun pairFromIntent(intent: Intent) {
+        val code = intent.getStringExtra(EXTRA_CODE)?.trim().orEmpty()
+        val pin = intent.getStringExtra(EXTRA_PIN)?.trim().orEmpty()
+        intent.removeExtra(EXTRA_CODE)
+        intent.removeExtra(EXTRA_PIN)
+        if (code.isEmpty() || pin.length < 4) return
+        val app = KidApp.get(this)
+        if (app.state.value.paired) return
+        lifecycleScope.launch {
+            runCatching { app.pair(code, pin) }
+                .onFailure { android.util.Log.w("abrak", "pair from USB install: ${it.message}") }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,6 +116,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         val app = KidApp.get(this)
         if (intent.getBooleanExtra(EXTRA_CHAT, false)) chatOpen = true
+        pairFromIntent(intent)
         setContent {
             val state by app.state.collectAsStateWithLifecycle()
             val kid = lookFor(state) == AbrakLook.KID
@@ -342,6 +363,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_CHAT = "chat"
+        const val EXTRA_CODE = "abrak_code"
+        const val EXTRA_PIN = "abrak_pin"
         const val USAGE_ADB = "adb shell appops set ir.abrak.kid GET_USAGE_STATS allow"
 
         fun lookFor(state: KidState): AbrakLook {

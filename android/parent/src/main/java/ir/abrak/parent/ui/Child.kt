@@ -218,6 +218,10 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             val newCode = { actions.run { pairing = app.call { it.pairing(id) } } }
             if (d.devices.isEmpty()) PrimaryButton("گرفتن کد اتصال", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
             else if (!tv) SoftButton("اتصال یک گوشی دیگر", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
+            // Install and connect ابرک through a cable from this phone (USB OTG).
+            if (!tv && app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
+                SoftButton("نصب ابرک با کابل از همین گوشی", { go(Screen.UsbInstall(id)) }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Indigo)
+            }
             if (!tv) TextButton({ edit = true }, Modifier.fillMaxWidth()) { Text("ویرایش نام و سال تولد", color = Palette.Indigo) }
         }
     }
