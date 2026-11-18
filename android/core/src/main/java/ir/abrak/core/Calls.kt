@@ -411,7 +411,7 @@ object Calls {
         val speaker = _state.value?.speaker == true
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             val devices = am.availableCommunicationDevices
-            fun find(vararg types: Int) = types.firstNotNullOfOrNull { t -> devices.firstOrNull { it.type == t } }
+            fun find(vararg types: Int): android.media.AudioDeviceInfo? = types.asList().firstNotNullOfOrNull { t -> devices.firstOrNull { it.type == t } }
             val target = if (speaker) find(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
             else find(
                 android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
