@@ -22,7 +22,7 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
     private var lastLockShown = 0L
     private var lastKioskShown = 0L
     private var kiosk: Boolean? = null
-    private val tv = ctx.detectTv()
+    val tv = ctx.detectTv()
 
     /** The last decision applied, to word the lock screen over the system dialog. */
     @Volatile var last: Decision? = null
@@ -30,7 +30,16 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
 
     fun apply(d: Decision, foreground: String?) {
         last = d
-        if (admin.isOwner) {
+        // On a TV, Google TV's own home screen shows an English "Can't open
+        // this app" for suspended apps, which ابرک can't cover. So a TV
+        // doesn't suspend: GuardService watches the screen every second and
+        // ابرک's Persian lock screen comes up over a blocked app instead.
+        if (admin.isOwner && tv) {
+            if (store.suspendedByUs.isNotEmpty()) {
+                admin.setSuspended(store.suspendedByUs, false)
+                store.suspendedByUs = emptySet()
+            }
+        } else if (admin.isOwner) {
             val before = store.suspendedByUs
             val toSuspend = d.blocked - before
             val toRelease = before - d.blocked
@@ -103,6 +112,14 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
      * "Can't open this app — contact your IT admin". Cover it with ابرک's
      * lock screen, which says why in Persian.
      */
+    /** A TV: a blocked app just came to the front — cover it now. */
+    fun coverBlocked(pkg: String) {
+        val d = last ?: return
+        if (pkg !in d.blocked || kiosk == true) return
+        lastLockShown = 0L
+        showLock(d)
+    }
+
     fun coverSuspendedDialog() {
         val d = last ?: return
         lastLockShown = 0L

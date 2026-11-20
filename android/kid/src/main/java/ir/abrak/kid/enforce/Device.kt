@@ -203,6 +203,19 @@ class UsageTracker(context: Context) {
     }
 
     /** [excluded]: device-clock ranges whose use isn't counted (parents watching). */
+    /** The app that came to the front in the last [windowMs], if any. */
+    fun recentForeground(windowMs: Long): String? {
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(now - windowMs, now) }.getOrNull() ?: return null
+        val e = UsageEvents.Event()
+        var pkg: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == RESUMED) pkg = e.packageName
+        }
+        return pkg
+    }
+
     fun today(startOfDayMs: Long, nowMs: Long, excluded: List<LongRange> = emptyList()): Usage {
         val totals = HashMap<String, Long>()
         var current: String? = null
