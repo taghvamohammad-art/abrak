@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.Fa
+import ir.abrak.core.isTv
 import ir.abrak.parent.ParentApp
 import ir.abrak.parent.adb.UsbInstaller
 import ir.abrak.ui.CardBox
