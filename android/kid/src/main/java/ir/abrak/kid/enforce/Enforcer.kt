@@ -24,7 +24,12 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
     private var kiosk: Boolean? = null
     private val tv = ctx.detectTv()
 
+    /** The last decision applied, to word the lock screen over the system dialog. */
+    @Volatile var last: Decision? = null
+        private set
+
     fun apply(d: Decision, foreground: String?) {
+        last = d
         if (admin.isOwner) {
             val before = store.suspendedByUs
             val toSuspend = d.blocked - before
@@ -91,6 +96,17 @@ class Enforcer(context: Context, private val store: KidStore, private val admin:
                     .putExtra(LockActivity.EXTRA_REASON, d.lockReason?.name ?: "APP"),
             )
         }.onFailure { Log.w(TAG, "lock screen: ${it.message}") }
+    }
+
+    /**
+     * The child tapped an app we suspended: Android shows its own English
+     * "Can't open this app — contact your IT admin". Cover it with ابرک's
+     * lock screen, which says why in Persian.
+     */
+    fun coverSuspendedDialog() {
+        val d = last ?: return
+        lastLockShown = 0L
+        showLock(d)
     }
 
     /** Undo everything (unpaired, or parent PIN "release"). */

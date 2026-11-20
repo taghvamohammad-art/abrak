@@ -65,6 +65,7 @@ class GuardService : LifecycleService() {
         tickJob = lifecycleScope.launch { tickLoop() }
         lifecycleScope.launch { eventLoop() }
         lifecycleScope.launch { heartbeatLoop() }
+        lifecycleScope.launch { suspendedDialogLoop() }
         lifecycleScope.launch { updateLoop() }
     }
 
@@ -85,6 +86,24 @@ class GuardService : LifecycleService() {
             val d = runCatching { app.tick() }.onFailure { Log.w(TAG, "tick: ${it.message}") }.getOrNull()
             d?.let { updateNotification(it.remainingMin, it.lockReason != null) }
             delay(if (interactive) 15_000 else 60_000)
+        }
+    }
+
+    /**
+     * While apps are suspended and the screen is on, looks every second for
+     * the system's "Can't open this app" dialog and covers it right away.
+     */
+    private suspend fun suspendedDialogLoop() {
+        var covered = 0L
+        while (lifecycleScope.isActive) {
+            val watch = app.admin.isOwner && app.store.suspendedByUs.isNotEmpty() && interactive
+            if (watch && System.currentTimeMillis() - covered > 4_000 &&
+                runCatching { app.tracker.suspendedDialogShown(3_000) }.getOrDefault(false)
+            ) {
+                covered = System.currentTimeMillis()
+                app.enforcer.coverSuspendedDialog()
+            }
+            delay(if (watch) 1_000 else 10_000)
         }
     }
 

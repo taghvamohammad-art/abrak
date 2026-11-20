@@ -119,6 +119,24 @@ class UsageTracker(context: Context) {
 
     fun settingsIntent(): Intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /**
+     * Whether the system's "Can't open this app" dialog for a suspended app
+     * came up in the last [windowMs] (it runs in package "android").
+     */
+    fun suspendedDialogShown(windowMs: Long): Boolean {
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(now - windowMs, now) }.getOrNull() ?: return false
+        val e = UsageEvents.Event()
+        var last: UsageEvents.Event? = null
+        var lastPkg = ""
+        var lastCls = ""
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == RESUMED) { lastPkg = e.packageName.orEmpty(); lastCls = e.className.orEmpty(); last = e }
+        }
+        return last != null && lastPkg == "android" && lastCls.contains("Suspended", ignoreCase = true)
+    }
+
     fun today(startOfDayMs: Long, nowMs: Long): Usage {
         val totals = HashMap<String, Long>()
         var current: String? = null
