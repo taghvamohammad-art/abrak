@@ -94,6 +94,9 @@ data class Policy(
     @SerialName("requests_closed") val requestsClosed: Boolean = false,
     /** The family's parents, for the child's in-app call buttons. */
     val parents: List<PolicyParent> = emptyList(),
+    /** "Parents watching" (unix ms, server clock): no limits, time not counted. */
+    @SerialName("free_from") val freeFrom: Long = 0,
+    @SerialName("free_until") val freeUntil: Long = 0,
 )
 
 // ---- parent API ----
@@ -149,6 +152,8 @@ data class ChildSummary(
     @SerialName("policy_version") val policyVersion: Long = 0,
     val devices: List<DeviceSummary> = emptyList(),
     @SerialName("unread_messages") val unreadMessages: Int = 0,
+    /** Parents watching until (unix ms); 0 when not. */
+    @SerialName("free_until") val freeUntil: Long = 0,
 )
 
 @Serializable
@@ -177,6 +182,8 @@ data class ChildDetail(
     val rules: Rules = Rules(),
     val installed: List<InstalledApp> = emptyList(),
     @SerialName("today_apps") val todayApps: Map<String, Int> = emptyMap(),
+    /** Parents watching until (unix ms); 0 when not. */
+    @SerialName("free_until") val freeUntil: Long = 0,
 )
 
 @Serializable

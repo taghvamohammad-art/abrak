@@ -468,6 +468,41 @@ func (s *Server) handleAdjust(w http.ResponseWriter, r *http.Request, p model.Pa
 	})
 }
 
+// POST /api/v1/children/{id}/free {minutes}: "parents watching" — the
+// limits are off for that long and the time isn't the child's. 0 ends it.
+func (s *Server) handleFree(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var in struct {
+		Minutes int `json:"minutes"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if in.Minutes < 0 || in.Minutes > 12*60 {
+		writeErr(w, http.StatusBadRequest, "minutes must be 0..720")
+		return
+	}
+	now := s.cfg.Now().UnixMilli()
+	s.mutateChild(w, r, p, func(st *model.State, c *model.Child) error {
+		applyFree(c, now, in.Minutes)
+		return nil
+	})
+}
+
+func applyFree(c *model.Child, now int64, minutes int) {
+	active := c.FreeUntil > now
+	if minutes == 0 {
+		if active {
+			c.FreeUntil = now
+		}
+		return
+	}
+	if !active {
+		c.FreeFrom = now
+	}
+	c.FreeUntil = now + int64(minutes)*60_000
+}
+
 func applyAdjust(c *model.Child, day string, minutes int) {
 	if c.Adjust == nil {
 		c.Adjust = map[string]int{}

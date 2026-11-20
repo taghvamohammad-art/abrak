@@ -181,6 +181,10 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     suspend fun adjust(id: String, minutes: Int): ChildSummary =
         post("/api/v1/children/$id/adjust", obj("minutes" to minutes), ChildSummary.serializer())
 
+    /** "Parents watching" for [minutes] (0 ends it): no limits, not the child's time. */
+    suspend fun parentsWatching(id: String, minutes: Int): ChildSummary =
+        post("/api/v1/children/$id/free", obj("minutes" to minutes), ChildSummary.serializer())
+
     suspend fun lock(id: String, on: Boolean): ChildSummary =
         post("/api/v1/children/$id/lock", obj("on" to on), ChildSummary.serializer())
 

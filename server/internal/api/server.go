@@ -91,6 +91,7 @@ func (s *Server) routes() {
 	m.HandleFunc("PATCH /api/v1/children/{id}", s.parent(s.handleUpdateChild))
 	m.HandleFunc("PUT /api/v1/children/{id}/rules", s.parent(s.handlePutRules))
 	m.HandleFunc("POST /api/v1/children/{id}/adjust", s.parent(s.handleAdjust))
+	m.HandleFunc("POST /api/v1/children/{id}/free", s.parent(s.handleFree))
 	m.HandleFunc("POST /api/v1/children/{id}/lock", s.parent(s.handleToggle("locked")))
 	m.HandleFunc("POST /api/v1/children/{id}/internet", s.parent(s.handleToggle("internet")))
 	m.HandleFunc("POST /api/v1/children/{id}/full-lock", s.parent(s.handleToggle("full_lock")))

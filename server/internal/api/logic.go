@@ -42,6 +42,9 @@ type Policy struct {
 	RequestsClosed bool `json:"requests_closed,omitempty"`
 	// The family's parents, for the child's "call" buttons.
 	Parents []PolicyParent `json:"parents"`
+	// "Parents watching" window (unix ms): no limits, time not counted.
+	FreeFrom  int64 `json:"free_from,omitempty"`
+	FreeUntil int64 `json:"free_until,omitempty"`
 }
 
 type PolicyParent struct {
@@ -68,6 +71,8 @@ func (s *Server) buildPolicy(st *model.State, c *model.Child) Policy {
 		ServerTime:     s.cfg.Now().UnixMilli(),
 		RequestsClosed: s.deniedToday(st, c),
 		Parents:        policyParents(st, c.FamilyID),
+		FreeFrom:       c.FreeFrom,
+		FreeUntil:      c.FreeUntil,
 	}
 }
 
@@ -112,6 +117,8 @@ type ChildSummary struct {
 	Devices       []DeviceSummary `json:"devices"`
 	// Messages from the child the parents haven't opened yet.
 	UnreadMessages int `json:"unread_messages"`
+	// Parents watching until this time (unix ms); 0 when not.
+	FreeUntil int64 `json:"free_until,omitempty"`
 }
 
 // ParentInfo is a parent of the family as listed in the dashboard.
@@ -152,6 +159,9 @@ func (s *Server) summarize(st *model.State, c *model.Child) ChildSummary {
 		LimitMin: limit, UsedMin: used, RemainingMin: max(0, limit-used),
 		Locked: c.Rules.Locked, InternetOff: c.Rules.InternetBlocked, FullLock: c.Rules.FullLock,
 		PolicyVersion: c.PolicyVer, Devices: []DeviceSummary{},
+	}
+	if c.FreeUntil > s.cfg.Now().UnixMilli() {
+		sum.FreeUntil = c.FreeUntil
 	}
 	for _, m := range st.Messages {
 		if m.ChildID == c.ID && m.From == "child" && !m.Read {
