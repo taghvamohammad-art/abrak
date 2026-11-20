@@ -95,6 +95,11 @@ class Admin(context: Context) {
             runCatching { dpm.setAutoTimeZoneEnabled(component, true) }
         }
         runCatching { dpm.setUninstallBlocked(component, ctx.packageName, true) }
+        // Shown by Android's own "disabled by admin" screens ("Learn more").
+        runCatching {
+            dpm.setShortSupportMessage(component, "این برنامه را ابرک فعلاً بسته است. اگر لازمش داری، از بابا یا مامان وقت بخواه.")
+            dpm.setLongSupportMessage(component, "ابرک این برنامه را طبق تنظیمات بابا و مامان بسته است: یا وقت امروز تمام شده، یا الان زمان استراحت است، یا این برنامه مجاز نیست. ابرک را باز کن تا ببینی چرا، یا از آن‌جا وقت بیشتر بخواه.")
+        }
         // Developer options give `adb` and "stop app": lock them unless the parent
         // turned on maintenance mode on the phone (PIN-protected).
         val maintenance = KidApp.get(ctx).store.maintenance
