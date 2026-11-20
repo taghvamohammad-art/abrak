@@ -45,8 +45,79 @@ fun UsbDevice.adbInterface(): UsbInterface? =
 
 class AdbMessage(val command: Int, val arg0: Int, val arg1: Int, val data: ByteArray)
 
+/** Moves raw adb messages: over a USB cable or over the network (TV). */
+interface AdbTransport : Closeable {
+    fun send(command: Int, arg0: Int, arg1: Int, data: ByteArray = ByteArray(0))
+    fun receive(timeoutMs: Int): AdbMessage
+}
+
+internal fun header(command: Int, arg0: Int, arg1: Int, data: ByteArray): ByteArray {
+    val h = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+    h.putInt(command).putInt(arg0).putInt(arg1).putInt(data.size)
+    h.putInt(data.fold(0) { s, b -> s + (b.toInt() and 0xFF) })
+    h.putInt(command.inv())
+    return h.array()
+}
+
+internal fun parse(h: ByteArray, payload: (Int) -> ByteArray): AdbMessage {
+    val bb = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
+    val cmd = bb.int
+    val a0 = bb.int
+    val a1 = bb.int
+    val len = bb.int
+    bb.int // checksum (not checked: version 2 drops it)
+    if (bb.int != cmd.inv()) throw AdbException("پیام adb خراب بود")
+    if (len < 0 || len > 1024 * 1024) throw AdbException("پیام adb خیلی بزرگ بود")
+    return AdbMessage(cmd, a0, a1, if (len > 0) payload(len) else ByteArray(0))
+}
+
+/**
+ * adb over the network, for a TV: "adb connect IP:5555". The TV must have
+ * "USB debugging" (or "Network debugging") on; Wireless debugging with a
+ * pairing code (TLS) is not supported.
+ */
+class TcpAdbTransport(host: String, port: Int = 5555) : AdbTransport {
+    private val socket = java.net.Socket().apply {
+        tcpNoDelay = true
+        try {
+            connect(java.net.InetSocketAddress(host, port), 8_000)
+        } catch (e: java.io.IOException) {
+            runCatching { close() }
+            throw AdbException("به تلویزیون ($host:$port) وصل نشد. «USB debugging» روشن است و هر دو روی یک شبکه‌اند؟")
+        }
+    }
+    private val input = java.io.DataInputStream(java.io.BufferedInputStream(socket.getInputStream()))
+    private val output = java.io.BufferedOutputStream(socket.getOutputStream())
+
+    override fun send(command: Int, arg0: Int, arg1: Int, data: ByteArray) {
+        try {
+            output.write(header(command, arg0, arg1, data))
+            output.write(data)
+            output.flush()
+        } catch (e: java.io.IOException) {
+            throw AdbException("اتصال به تلویزیون قطع شد")
+        }
+    }
+
+    override fun receive(timeoutMs: Int): AdbMessage {
+        socket.soTimeout = timeoutMs
+        fun read(n: Int) = ByteArray(n).also {
+            try {
+                input.readFully(it)
+            } catch (e: java.net.SocketTimeoutException) {
+                throw AdbException("از تلویزیون جوابی نیامد")
+            } catch (e: java.io.IOException) {
+                throw AdbException("اتصال به تلویزیون قطع شد")
+            }
+        }
+        return parse(read(24)) { read(it) }
+    }
+
+    override fun close() { runCatching { socket.close() } }
+}
+
 /** Raw adb messages over USB bulk endpoints. */
-class UsbAdbTransport(manager: UsbManager, device: UsbDevice) : Closeable {
+class UsbAdbTransport(manager: UsbManager, device: UsbDevice) : AdbTransport {
     private val iface = device.adbInterface() ?: throw AdbException("این دستگاه حالت اشکال‌زدایی USB ندارد")
     private val conn: UsbDeviceConnection = manager.openDevice(device) ?: throw AdbException("اجازه‌ی USB داده نشد")
     private val epIn: UsbEndpoint
@@ -68,12 +139,8 @@ class UsbAdbTransport(manager: UsbManager, device: UsbDevice) : Closeable {
         epOut = o ?: throw AdbException("USB: endpoint خروجی پیدا نشد")
     }
 
-    fun send(command: Int, arg0: Int, arg1: Int, data: ByteArray = ByteArray(0)) {
-        val h = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
-        h.putInt(command).putInt(arg0).putInt(arg1).putInt(data.size)
-        h.putInt(data.fold(0) { s, b -> s + (b.toInt() and 0xFF) })
-        h.putInt(command.inv())
-        write(h.array())
+    override fun send(command: Int, arg0: Int, arg1: Int, data: ByteArray) {
+        write(header(command, arg0, arg1, data))
         if (data.isNotEmpty()) write(data)
     }
 
@@ -88,18 +155,8 @@ class UsbAdbTransport(manager: UsbManager, device: UsbDevice) : Closeable {
         if (b.isNotEmpty() && b.size % epOut.maxPacketSize == 0) conn.bulkTransfer(epOut, ByteArray(0), 0, 2_000)
     }
 
-    fun receive(timeoutMs: Int): AdbMessage {
-        val h = readExactly(24, timeoutMs)
-        val bb = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
-        val cmd = bb.int
-        val a0 = bb.int
-        val a1 = bb.int
-        val len = bb.int
-        bb.int // checksum (not checked: version 2 drops it)
-        if (bb.int != cmd.inv()) throw AdbException("پیام USB خراب بود")
-        val data = if (len > 0) readExactly(len, timeoutMs) else ByteArray(0)
-        return AdbMessage(cmd, a0, a1, data)
-    }
+    override fun receive(timeoutMs: Int): AdbMessage =
+        parse(readExactly(24, timeoutMs)) { readExactly(it, timeoutMs) }
 
     private fun readExactly(n: Int, timeoutMs: Int): ByteArray {
         val out = ByteArray(n)
@@ -108,7 +165,7 @@ class UsbAdbTransport(manager: UsbManager, device: UsbDevice) : Closeable {
         while (off < n) {
             val want = minOf(buf.size, n - off)
             val r = conn.bulkTransfer(epIn, buf, want, timeoutMs)
-            if (r < 0) throw AdbException("از گوشی جوابی نیامد")
+            if (r < 0) throw AdbException("از گوشی کودک جوابی نیامد")
             System.arraycopy(buf, 0, out, off, minOf(r, n - off))
             off += r
         }
@@ -125,7 +182,7 @@ class UsbAdbTransport(manager: UsbManager, device: UsbDevice) : Closeable {
  * One adb session. [connect] does the handshake (the phone may show "Allow USB
  * debugging?" — [onAskApproval] tells the UI); then [shell] and [install].
  */
-class AdbSession(private val t: UsbAdbTransport, private val key: AdbKey) : Closeable {
+class AdbSession(private val t: AdbTransport, private val key: AdbKey) : Closeable {
     private var maxData = MAX_PAYLOAD
     private var nextId = 1
 
@@ -152,7 +209,7 @@ class AdbSession(private val t: UsbAdbTransport, private val key: AdbKey) : Clos
                 }
             }
         }
-        throw AdbException("گوشی کودک اجازه‌ی اتصال نداد")
+        throw AdbException("روی دستگاه «اجازه» زده نشد")
     }
 
     /** Runs a shell command and returns its output. */

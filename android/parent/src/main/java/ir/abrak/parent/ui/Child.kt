@@ -206,7 +206,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             SectionTitle(if (tv) "اتصال تلویزیون" else "گوشی‌ها")
             if (d.devices.isEmpty()) {
                 Text(
-                    if (tv) "ابرک را روی تلویزیون نصب کنید (راهنمای نصب تلویزیون)، بعد این‌جا کد اتصال بگیرید و در ابرک وارد کنید."
+                    if (tv) "با دکمه‌ی «نصب ابرک روی تلویزیون» همه‌چیز از همین گوشی و از روی وای‌فای انجام می‌شود. اگر ابرک را جور دیگری نصب کرده‌اید، این‌جا کد اتصال بگیرید و در ابرک وارد کنید."
                     else "ابرک را روی گوشی ${d.name} نصب کنید، بعد این‌جا کد اتصال بگیرید و در ابرک وارد کنید.",
                     style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -222,6 +222,11 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             if (!tv && app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)) {
                 SoftButton("نصب ابرک با کابل از همین گوشی", { go(Screen.UsbInstall(id)) }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Indigo)
             }
+            // TV: the same installer over Wi-Fi (adb on port 5555).
+            if (tv) SoftButton(
+                if (d.devices.isEmpty()) "نصب ابرک روی تلویزیون از همین گوشی" else "نصب دوباره / حالت کامل روی تلویزیون",
+                { go(Screen.UsbInstall(id)) }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Indigo,
+            )
             if (!tv) TextButton({ edit = true }, Modifier.fillMaxWidth()) { Text("ویرایش نام و سال تولد", color = Palette.Indigo) }
         }
     }

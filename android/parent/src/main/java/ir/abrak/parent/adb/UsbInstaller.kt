@@ -28,12 +28,19 @@ import kotlin.coroutines.resume
  * Device owner is last on purpose: once ابرک is owner it switches developer
  * options off, which ends this adb connection.
  */
-class UsbInstaller(private val app: ParentApp, private val childId: String) {
+class UsbInstaller(
+    private val app: ParentApp,
+    private val childId: String,
+    /** A TV: installed over the network ([run]'s address) instead of the cable. */
+    private val tv: Boolean = false,
+) {
+    private val thing = if (tv) "تلویزیون" else "گوشی کودک"
+
 
     enum class Step(val title: String) {
-        CONNECT("وصل شدن به گوشی کودک"),
-        APPROVE("اجازه روی گوشی کودک"),
-        CHECK("بررسی گوشی"),
+        CONNECT("وصل شدن"),
+        APPROVE("اجازه روی دستگاه"),
+        CHECK("بررسی دستگاه"),
         DOWNLOAD("دریافت ابرک"),
         INSTALL("نصب ابرک"),
         PERMISSIONS("دادن دسترسی‌ها"),
@@ -68,11 +75,14 @@ class UsbInstaller(private val app: ParentApp, private val childId: String) {
         _progress.value = _progress.value.copy(done = _progress.value.done + step, hint = "", fraction = -1f)
     }
 
-    /** Runs every step; on failure leaves [Progress.error] set and returns. */
-    suspend fun run(pin: String) = withContext(Dispatchers.IO) {
+    /**
+     * Runs every step; on failure leaves [Progress.error] set and returns.
+     * [tvAddress]: "192.168.1.20" or "192.168.1.20:5555", for a TV.
+     */
+    suspend fun run(pin: String, tvAddress: String? = null) = withContext(Dispatchers.IO) {
         _progress.value = Progress()
         try {
-            steps(pin)
+            steps(pin, tvAddress)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -80,32 +90,39 @@ class UsbInstaller(private val app: ParentApp, private val childId: String) {
         }
     }
 
-    private suspend fun steps(pin: String) {
+    private suspend fun steps(pin: String, tvAddress: String?) {
         val ctx: Context = app
-        val usb = ctx.getSystemService(UsbManager::class.java) ?: throw AdbException("این گوشی از USB میزبان (OTG) پشتیبانی نمی‌کند")
-
-        begin(Step.CONNECT, "کابل را به هر دو گوشی بزنید")
-        val device = findDevice(usb)
-        if (!usb.hasPermission(device) && !askPermission(ctx, usb, device)) {
-            throw AdbException("اجازه‌ی دسترسی به USB داده نشد")
+        val transport: AdbTransport = if (tv) {
+            if (tvAddress.isNullOrBlank()) throw AdbException("آی‌پی تلویزیون را وارد کنید")
+            val host = tvAddress.substringBefore(':').trim()
+            val port = tvAddress.substringAfter(':', "5555").trim().toIntOrNull() ?: 5555
+            begin(Step.CONNECT, "در حال وصل شدن به $host")
+            TcpAdbTransport(host, port)
+        } else {
+            val usb = ctx.getSystemService(UsbManager::class.java) ?: throw AdbException("این گوشی از USB میزبان (OTG) پشتیبانی نمی‌کند")
+            begin(Step.CONNECT, "کابل را به هر دو گوشی بزنید")
+            val device = findDevice(usb)
+            if (!usb.hasPermission(device) && !askPermission(ctx, usb, device)) {
+                throw AdbException("اجازه‌ی دسترسی به USB داده نشد")
+            }
+            UsbAdbTransport(usb, device)
         }
-        val transport = UsbAdbTransport(usb, device)
         val session = AdbSession(transport, AdbKey.load(File(ctx.filesDir, "adb")))
         complete(Step.CONNECT)
 
         session.use { adb ->
-            begin(Step.APPROVE, "اگر روی گوشی کودک پنجره‌ی «اجازه‌ی اشکال‌زدایی USB» آمد، تیک «همیشه» را بزنید و «اجازه» را لمس کنید")
-            adb.connect { hint("روی گوشی کودک «اجازه» را بزنید (تیک «همیشه از این رایانه» را هم بزنید)") }
+            begin(Step.APPROVE, "اگر روی $thing پنجره‌ی «Allow USB debugging?» آمد، تیک «همیشه» را بزنید و «اجازه» (OK) را بزنید")
+            adb.connect { hint("روی $thing «اجازه» را بزنید (تیک «همیشه» را هم بزنید)") }
             complete(Step.APPROVE)
 
             begin(Step.CHECK)
             val sdk = adb.shell("getprop ro.build.version.sdk").trim().toIntOrNull() ?: 0
-            if (sdk in 1..25) throw AdbException("اندروید گوشی کودک قدیمی است؛ ابرک اندروید ۸ یا بالاتر لازم دارد")
+            if (sdk in 1..25) throw AdbException("اندروید $thing قدیمی است؛ ابرک اندروید ۸ یا بالاتر لازم دارد")
             // "User 0: admin=pkg/.Receiver,DeviceOwner" (Android 10+; older ones print usage).
             val owner = Regex("""admin=([\w.]+)/\S*DeviceOwner""").find(adb.shell("dpm list-owners"))?.groupValues?.get(1)
             val ownedByUs = owner == KID_PACKAGE
             if (owner != null && !ownedByUs) {
-                throw AdbException("یک برنامه‌ی مدیریت دیگر روی گوشی کودک فعال است؛ اول آن را بردارید")
+                throw AdbException("یک برنامه‌ی مدیریت دیگر روی $thing فعال است؛ اول آن را بردارید")
             }
             val accounts = countAccounts(adb.shell("dumpsys account", 20_000))
             val users = adb.shell("pm list users").lines().count { it.contains("UserInfo{") }
@@ -144,14 +161,14 @@ class UsbInstaller(private val app: ParentApp, private val childId: String) {
                         " --es abrak_code ${code.filter { it.isLetterOrDigit() }}" +
                         " --es abrak_pin ${pin.filter { it.isDigit() }}",
                 )
-                hint("ابرک روی گوشی کودک باز شد؛ صبر کنید")
+                hint("ابرک روی $thing باز شد؛ صبر کنید")
                 var paired = false
                 for (i in 0 until 45) {
                     delay(2_000)
                     val now = runCatching { app.call { it.child(childId) }.devices.map { it.id } }.getOrNull() ?: continue
                     if (now.any { it !in before }) { paired = true; break }
             }
-            if (!paired) throw AdbException("ابرک به خانواده وصل نشد. اگر ابرک قبلاً به خانواده‌ی دیگری وصل بوده، اول آن را جدا کنید و دوباره امتحان کنید")
+            if (!paired) throw AdbException("ابرک روی $thing به خانواده وصل نشد. اگر ابرک قبلاً به خانواده‌ی دیگری وصل بوده، اول آن را جدا کنید و دوباره امتحان کنید")
             complete(Step.PAIR)
             }
             runCatching { app.loadChild(childId) }
@@ -167,7 +184,8 @@ class UsbInstaller(private val app: ParentApp, private val childId: String) {
                 // Samsung, Xiaomi…) or a second user exists on the phone.
                 _progress.value = _progress.value.copy(
                     current = null, finished = true, lightOnly = true,
-                    hint = if (users > 1) "گوشی کودک کاربر دوم یا «فضای دوم» دارد؛ برای حالت کامل اول آن را حذف کنید"
+                    hint = if (users > 1) "$thing کاربر دوم یا «فضای دوم» دارد؛ برای حالت کامل اول آن را حذف کنید"
+                    else if (tv) "روی تلویزیون حساب (گوگل، سونی…) هست؛ برای حالت کامل از Settings ← Accounts & sign-in همه را بردارید و دوباره «نصب روی تلویزیون» را بزنید"
                     else "روی گوشی کودک حساب (گوگل، سامسونگ، شیائومی…) هست؛ برای حالت کامل همه‌ی حساب‌ها را از تنظیمات حذف کنید و دوباره «نصب با کابل» را بزنید",
                 )
                 return
