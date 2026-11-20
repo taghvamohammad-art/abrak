@@ -198,13 +198,10 @@ class KidApp : Application() {
 
     /** Names the parent can show; the home screen and ابرک get friendly ones. */
     private fun labelsFor(pkgs: Collection<String>): Map<String, String> {
-        val homes = catalog.homePackages()
+        val homes = catalog.homePackages() - packageName
+        val tv = detectTv()
         return pkgs.filter { it.isNotBlank() }.associateWith {
-            when (it) {
-                packageName -> "ابرک"
-                in homes -> "صفحه‌ی اصلی گوشی"
-                else -> catalog.label(it)
-            }
+            if (it == packageName) "ابرک" else catalog.friendlyLabel(it, homes, tv)
         }
     }
 

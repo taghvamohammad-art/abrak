@@ -75,11 +75,68 @@ class AppCatalog(context: Context) {
         return s
     }
 
-    /** Every app that can act as the home screen. */
+    /**
+     * Every app that can act as the home screen. Settings' "FallbackHome"
+     * (negative priority, only shown while booting) is not one.
+     */
     fun homePackages(): Set<String> {
         @Suppress("DEPRECATION")
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .filter { it.priority >= 0 }
             .map { it.activityInfo.packageName }.toSet()
+    }
+
+    /** Screensavers ("Ambient mode" on a TV): on screen, but nobody is using it. */
+    fun screensavers(): Set<String> {
+        @Suppress("DEPRECATION")
+        return pm.queryIntentServices(Intent("android.service.dreams.DreamService"), 0)
+            .map { it.serviceInfo.packageName }.toSet() + KNOWN_SCREENSAVERS
+    }
+
+    /**
+     * A name a parent understands. System pieces of a TV (or phone) get a
+     * Persian name that says what they are; everything else its own label.
+     */
+    fun friendlyLabel(pkg: String, homes: Set<String>, tv: Boolean): String {
+        FRIENDLY[pkg]?.let { return it }
+        val label = label(pkg)
+        if (pkg in homes) {
+            val where = if (tv) "صفحه‌ی اصلی تلویزیون" else "صفحه‌ی اصلی گوشی"
+            // Several launchers: say which one.
+            return if (homes.size > 1 && label != pkg) "$where ($label)" else where
+        }
+        if (pkg in screensavers()) return "محافظ صفحه ($label)"
+        return label
+    }
+
+    companion object {
+        val KNOWN_SCREENSAVERS = setOf(
+            "com.google.android.apps.tv.dreamx",
+            "com.google.android.backdrop",
+            "com.android.dreams.basic",
+            "com.android.dreams.phototable",
+        )
+
+        private val FRIENDLY = mapOf(
+            "com.google.android.apps.tv.launcherx" to "صفحه‌ی اصلی تلویزیون (Google TV)",
+            "com.google.android.tvlauncher" to "صفحه‌ی اصلی تلویزیون (Android TV)",
+            "com.google.android.leanbacklauncher" to "صفحه‌ی اصلی تلویزیون",
+            "com.google.android.apps.tv.dreamx" to "محافظ صفحه (Ambient)",
+            "com.google.android.backdrop" to "محافظ صفحه (Backdrop)",
+            "com.android.tv.settings" to "تنظیمات تلویزیون",
+            "com.android.settings" to "تنظیمات",
+            "com.google.android.tv" to "کانال‌های زنده (Live Channels)",
+            "com.android.tv" to "تلویزیون زنده (آنتن و ورودی‌ها)",
+            "com.mediatek.wwtv.tvcenter" to "آنتن و ورودی‌های HDMI",
+            "com.mediatek.tvinput" to "آنتن و ورودی‌های HDMI",
+            "com.tcl.tvinput" to "آنتن و ورودی‌های HDMI",
+            "com.xiaomi.mitv.tvplayer" to "آنتن و ورودی‌های HDMI",
+            "com.google.android.katniss" to "دستیار گوگل (جستجوی صوتی)",
+            "com.google.android.apps.tv.launcherx.search" to "جستجوی گوگل",
+            "com.google.android.youtube.tv" to "یوتیوب",
+            "com.google.android.youtube.tvkids" to "یوتیوب کودکان",
+            "com.android.vending" to "گوگل پلی",
+        )
     }
 
     /** Apps that offer a VpnService (ways around the internet filter). */
@@ -107,6 +164,9 @@ class AppCatalog(context: Context) {
 class UsageTracker(context: Context) {
     private val ctx = context.applicationContext
     private val usm = ctx.getSystemService(UsageStatsManager::class.java)
+
+    /** Screensaver time is not use: the TV is just sitting idle. */
+    private val idle: Set<String> by lazy { AppCatalog(ctx).screensavers() }
 
     data class Usage(val minutes: Map<String, Int>, val foreground: String?)
 
@@ -150,7 +210,7 @@ class UsageTracker(context: Context) {
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             when (e.eventType) {
-                RESUMED -> {
+                RESUMED -> if (e.packageName in idle) close(e.timeStamp) else {
                     if (current != e.packageName) {
                         close(e.timeStamp)
                         current = e.packageName
