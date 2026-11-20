@@ -90,18 +90,29 @@ class GuardService : LifecycleService() {
     }
 
     /**
-     * While apps are suspended and the screen is on, looks every second for
-     * the system's "Can't open this app" dialog and covers it right away.
+     * Every second while the screen is on and something is blocked:
+     * - phone: covers Android's "Can't open this app" dialog for a suspended app;
+     * - TV (nothing is suspended there): covers a blocked app that came to the front.
+     * Both get ابرک's Persian lock screen.
      */
     private suspend fun suspendedDialogLoop() {
         var covered = 0L
         while (lifecycleScope.isActive) {
-            val watch = app.admin.isOwner && app.store.suspendedByUs.isNotEmpty() && interactive
-            if (watch && System.currentTimeMillis() - covered > 4_000 &&
-                runCatching { app.tracker.suspendedDialogShown(3_000) }.getOrDefault(false)
-            ) {
-                covered = System.currentTimeMillis()
-                app.enforcer.coverSuspendedDialog()
+            val enforcer = app.enforcer
+            val tv = enforcer.tv
+            val watch = interactive && if (tv) enforcer.last?.blocked.orEmpty().isNotEmpty()
+            else app.admin.isOwner && app.store.suspendedByUs.isNotEmpty()
+            if (watch && System.currentTimeMillis() - covered > 3_000) {
+                if (tv) {
+                    val fg = runCatching { app.tracker.recentForeground(2_500) }.getOrNull()
+                    if (fg != null && fg in enforcer.last?.blocked.orEmpty()) {
+                        covered = System.currentTimeMillis()
+                        enforcer.coverBlocked(fg)
+                    }
+                } else if (runCatching { app.tracker.suspendedDialogShown(3_000) }.getOrDefault(false)) {
+                    covered = System.currentTimeMillis()
+                    enforcer.coverSuspendedDialog()
+                }
             }
             delay(if (watch) 1_000 else 10_000)
         }

@@ -165,8 +165,13 @@ class UsageTracker(context: Context) {
     private val ctx = context.applicationContext
     private val usm = ctx.getSystemService(UsageStatsManager::class.java)
 
-    /** Screensaver time is not use: the TV is just sitting idle. */
-    private val idle: Set<String> by lazy { AppCatalog(ctx).screensavers() }
+    /**
+     * Screensaver time is not use: the TV is just sitting idle. Only the
+     * screensaver itself counts as idle — not every package that happens to
+     * offer one (System UI does, and its panels come up while a film plays).
+     */
+    private fun idle(e: UsageEvents.Event): Boolean =
+        e.packageName in AppCatalog.KNOWN_SCREENSAVERS || e.className == "android.service.dreams.DreamActivity"
 
     data class Usage(val minutes: Map<String, Int>, val foreground: String?)
 
@@ -198,6 +203,19 @@ class UsageTracker(context: Context) {
     }
 
     /** [excluded]: device-clock ranges whose use isn't counted (parents watching). */
+    /** The app that came to the front in the last [windowMs], if any. */
+    fun recentForeground(windowMs: Long): String? {
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(now - windowMs, now) }.getOrNull() ?: return null
+        val e = UsageEvents.Event()
+        var pkg: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == RESUMED) pkg = e.packageName
+        }
+        return pkg
+    }
+
     fun today(startOfDayMs: Long, nowMs: Long, excluded: List<LongRange> = emptyList()): Usage {
         val totals = HashMap<String, Long>()
         var current: String? = null
@@ -218,7 +236,7 @@ class UsageTracker(context: Context) {
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             when (e.eventType) {
-                RESUMED -> if (e.packageName in idle) close(e.timeStamp) else {
+                RESUMED -> if (idle(e)) close(e.timeStamp) else {
                     if (current != e.packageName) {
                         close(e.timeStamp)
                         current = e.packageName
