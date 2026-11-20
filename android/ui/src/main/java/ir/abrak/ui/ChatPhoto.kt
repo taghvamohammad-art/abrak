@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ir.abrak.core.Photos
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * A picture in a chat bubble. Loads through [fetch] (the app's API call),
@@ -79,12 +81,64 @@ fun ChatPhoto(id: String, fetch: suspend () -> ByteArray, modifier: Modifier = M
     }
     if (full && b != null) {
         Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            val scope = rememberCoroutineScope()
+            var saved by remember { mutableStateOf(false) }
             Box(
                 Modifier.fillMaxSize().background(Color.Black).clickable { full = false },
                 contentAlignment = Alignment.Center,
             ) {
                 Image(b.asImageBitmap(), "عکس", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().padding(8.dp))
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp)
+                        .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))
+                        .clickable(enabled = !saved) {
+                            scope.launch {
+                                val ok = saveToGallery(ctx, b, id)
+                                saved = ok
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    if (ok) "در گالری ذخیره شد (پوشه‌ی Abrak)" else "ذخیره نشد",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                        .padding(horizontal = 26.dp, vertical = 12.dp),
+                ) {
+                    Text(if (saved) "ذخیره شد ✓" else "ذخیره در گالری", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
 }
+
+/** Saves [b] as a JPEG into Pictures/Abrak, where the gallery shows it. */
+private suspend fun saveToGallery(ctx: android.content.Context, b: Bitmap, id: String): Boolean =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val name = "abrak-${id.takeLast(12).filter { it.isLetterOrDigit() }}-${System.currentTimeMillis() / 1000}.jpg"
+            val resolver = ctx.contentResolver
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Abrak")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: error("no uri")
+                resolver.openOutputStream(uri)!!.use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                values.clear()
+                values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } else {
+                // Android 8–9: works only with the storage permission granted.
+                @Suppress("DEPRECATION")
+                val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Abrak")
+                dir.mkdirs()
+                val f = java.io.File(dir, name)
+                f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.path), arrayOf("image/jpeg"), null)
+            }
+            true
+        }.getOrDefault(false)
+    }
