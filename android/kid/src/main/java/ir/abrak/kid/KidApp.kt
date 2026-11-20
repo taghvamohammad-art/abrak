@@ -105,7 +105,12 @@ class KidApp : Application() {
         val nowMs = store.trustedNow()
         val now = Instant.ofEpochMilli(nowMs).atZone(zone)
         val start = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
-        val usage = if (access) tracker.today(start, System.currentTimeMillis()) else UsageTracker.Usage(emptyMap(), null)
+        // Parents watching: their time is not the child's, and nothing is limited.
+        if (policy.freeFrom > 0) store.noteFreeWindow(policy.freeFrom, policy.freeUntil)
+        val skew = nowMs - System.currentTimeMillis()
+        val excluded = store.freeWindows().map { (it.first - skew)..(it.second - skew) }
+        val free = policy.freeUntil > nowMs
+        val usage = if (access) tracker.today(start, System.currentTimeMillis(), excluded) else UsageTracker.Usage(emptyMap(), null)
 
         val apps = catalog.launchable()
         val launchable = apps.map { it.pkg }.toSet()
@@ -132,6 +137,9 @@ class KidApp : Application() {
         // settings needed to fix this; there the parent is alerted instead.
         if (!access && d.lockReason == null && !isTv) {
             d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials))
+        }
+        if (free) {
+            d = d.copy(lockReason = null, scheduleName = null, scheduleEnd = null, blocked = emptySet(), internetBlocked = false)
         }
 
         enforcer.apply(d, usage.foreground)

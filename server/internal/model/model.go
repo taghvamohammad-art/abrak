@@ -101,6 +101,10 @@ type Child struct {
 	History   map[string]DayUsage `json:"history"` // date -> usage, pruned
 	Installed []InstalledApp      `json:"installed"`
 	Created   time.Time           `json:"created"`
+	// "Parents watching": no limits from FreeFrom to FreeUntil (unix ms),
+	// and that time isn't counted as the child's. For a shared TV.
+	FreeFrom  int64 `json:"free_from,omitempty"`
+	FreeUntil int64 `json:"free_until,omitempty"`
 }
 
 type DeviceStatus struct {

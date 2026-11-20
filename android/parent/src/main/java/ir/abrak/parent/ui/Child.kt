@@ -68,6 +68,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
     var unpair by remember { mutableStateOf<DeviceSummary?>(null) }
     var unpairSure by remember { mutableStateOf(false) } // second step of the confirmation
     var confirmFull by remember { mutableStateOf(false) }
+    var askWatch by remember { mutableStateOf(false) }
 
     suspend fun load() {
         try {
@@ -152,7 +153,22 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
                 }
             }
 
+            // "Parents watching" on a TV: limits off, and the time isn't the child's.
+            val watching = d.freeUntil > System.currentTimeMillis()
+            if (tv && watching) {
+                Banner(
+                    "تماشای والدین تا ${untilText(d.freeUntil)} · محدودیت‌ها برداشته شده و این زمان از وقت بچه کم نمی‌شود.",
+                    Palette.GreenSoft, Palette.GreenText, "پایان",
+                ) { actions.run("محدودیت‌های تلویزیون برگشت") { app.call { it.parentsWatching(id, 0) }; load() } }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (tv) {
+                    Tile(R.drawable.ic_tv, "تماشای والدین", watching, Modifier.weight(1f), !actions.busy) {
+                        if (watching) actions.run("محدودیت‌های تلویزیون برگشت") { app.call { it.parentsWatching(id, 0) }; load() }
+                        else askWatch = true
+                    }
+                }
                 Tile(R.drawable.ic_lock, "قفل فوری", d.locked, Modifier.weight(1f), !actions.busy) {
                     val on = !d.locked
                     actions.run(if (on) "$thing قفل شد" else "قفل برداشته شد") { app.call { it.lock(id, on) }; load() }
@@ -243,6 +259,28 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
         }
     }
     pairing?.let { PairingDialog(it, tv) { pairing = null } }
+    if (askWatch && d != null) {
+        AlertDialog(
+            onDismissRequest = { askWatch = false },
+            title = { Text("تماشای والدین") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("تا چه وقت؟ در این مدت همه‌ی محدودیت‌های تلویزیون برداشته می‌شود (وقت روزانه، برنامه‌ها، اینترنت و قفل) و این زمان از وقت بچه کم نمی‌شود. بعدش همه‌چیز خودش برمی‌گردد.")
+                    val untilNight = minutesUntilMidnight()
+                    for ((label, m) in listOf("۱ ساعت" to 60, "۲ ساعت" to 120, "۳ ساعت" to 180, "تا آخر امشب" to untilNight)) {
+                        SoftButton(label, {
+                            askWatch = false
+                            actions.run("محدودیت‌های تلویزیون تا ${untilText(System.currentTimeMillis() + m * 60_000L)} برداشته شد") {
+                                app.call { it.parentsWatching(id, m) }; load()
+                            }
+                        }, Modifier.fillMaxWidth(), color = Palette.Indigo)
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton({ askWatch = false }) { Text("انصراف") } },
+        )
+    }
     if (confirmFull && d != null) {
         val contacts = d.rules.contacts
         AlertDialog(
@@ -510,4 +548,17 @@ private fun LocationCard(app: ParentApp, d: ChildDetail) {
             }
         }
     }
+}
+
+/** "۲۱:۴۵" for a unix-ms time, in this phone's time zone. */
+private fun untilText(ms: Long): String {
+    val t = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+    return Fa.digits("%02d:%02d".format(t.hour, t.minute))
+}
+
+/** Minutes left until midnight (at least 15, at most 12 hours). */
+private fun minutesUntilMidnight(): Int {
+    val now = java.time.ZonedDateTime.now()
+    val end = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+    return java.time.Duration.between(now, end).toMinutes().toInt().coerceIn(15, 720)
 }

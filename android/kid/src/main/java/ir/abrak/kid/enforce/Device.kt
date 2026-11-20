@@ -197,14 +197,22 @@ class UsageTracker(context: Context) {
         return last != null && lastPkg == "android" && lastCls.contains("Suspended", ignoreCase = true)
     }
 
-    fun today(startOfDayMs: Long, nowMs: Long): Usage {
+    /** [excluded]: device-clock ranges whose use isn't counted (parents watching). */
+    fun today(startOfDayMs: Long, nowMs: Long, excluded: List<LongRange> = emptyList()): Usage {
         val totals = HashMap<String, Long>()
         var current: String? = null
         var since = 0L
         val events = usm.queryEvents(startOfDayMs, nowMs)
         val e = UsageEvents.Event()
         fun close(at: Long) {
-            current?.let { totals[it] = (totals[it] ?: 0L) + (at - since).coerceAtLeast(0) }
+            current?.let {
+                var span = (at - since).coerceAtLeast(0)
+                for (x in excluded) {
+                    val overlap = minOf(at, x.last) - maxOf(since, x.first)
+                    if (overlap > 0) span -= overlap
+                }
+                totals[it] = (totals[it] ?: 0L) + span.coerceAtLeast(0)
+            }
             current = null
         }
         while (events.hasNextEvent()) {

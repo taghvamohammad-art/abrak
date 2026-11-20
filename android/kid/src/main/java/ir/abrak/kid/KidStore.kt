@@ -100,6 +100,24 @@ class KidStore(context: Context) {
     }
 
     /** Server-anchored now if synced during this boot, otherwise the system clock. */
+    /**
+     * "Parents watching" windows (server ms), kept for two days so their time
+     * stays out of the child's count even after one has ended.
+     */
+    fun noteFreeWindow(from: Long, until: Long) {
+        if (from <= 0 || until <= from) return
+        val keep = freeWindows().filter { it.first != from && it.second > System.currentTimeMillis() - 2 * 86_400_000L } + (from to until)
+        p.edit().putString("free_windows", keep.joinToString(",") { "${it.first}:${it.second}" }).apply()
+    }
+
+    fun freeWindows(): List<Pair<Long, Long>> =
+        p.getString("free_windows", "").orEmpty().split(',').mapNotNull {
+            val a = it.split(':')
+            val f = a.getOrNull(0)?.toLongOrNull()
+            val u = a.getOrNull(1)?.toLongOrNull()
+            if (f != null && u != null) f to u else null
+        }
+
     fun trustedNow(): Long {
         val server = p.getLong("t_server", 0)
         if (server > 0 && p.getInt("t_boot", -1) == bootCount()) {

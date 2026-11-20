@@ -518,3 +518,27 @@ func TestFamilyAdmin(t *testing.T) {
 	e.do("DELETE", "/api/v1/devices/"+did, mom, nil, 403, nil)
 	e.do("DELETE", "/api/v1/parents/"+fam.Me, dad, nil, 204, nil)
 }
+
+// "Parents watching": the policy carries the window; 0 ends it early.
+func TestParentsWatching(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, dtok, _ := e.setupFamily()
+	e.do("POST", "/api/v1/children/"+cid+"/free", ptok, map[string]any{"minutes": 800}, 400, nil)
+	e.do("POST", "/api/v1/children/"+cid+"/free", ptok, map[string]any{"minutes": 90}, 200, nil)
+	var pol Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &pol)
+	if pol.FreeFrom == 0 || pol.FreeUntil-pol.FreeFrom != 90*60_000 {
+		t.Fatalf("window %d..%d", pol.FreeFrom, pol.FreeUntil)
+	}
+	var sum ChildSummary
+	e.do("GET", "/api/v1/children/"+cid, ptok, nil, 200, &sum)
+	if sum.FreeUntil != pol.FreeUntil {
+		t.Fatalf("summary free_until %d, want %d", sum.FreeUntil, pol.FreeUntil)
+	}
+	e.do("POST", "/api/v1/children/"+cid+"/free", ptok, map[string]any{"minutes": 0}, 200, nil)
+	var ended Policy
+	e.do("GET", "/api/v1/device/policy", dtok, nil, 200, &ended)
+	if ended.FreeFrom != pol.FreeFrom || ended.FreeUntil >= pol.FreeUntil || ended.Version <= pol.Version {
+		t.Fatalf("ended %+v vs %+v", ended, pol)
+	}
+}
