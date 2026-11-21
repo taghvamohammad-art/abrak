@@ -33,7 +33,22 @@ func listMessages(st *model.State, childID string) []model.Message {
 	return out
 }
 
-func (s *Server) addMessage(st *model.State, childID, from, author, text, photo string) model.Message {
+// attachment of a message: a photo or a voice message (or nothing).
+type attachment struct {
+	Photo   string
+	Voice   string
+	VoiceMs int
+}
+
+// file is the stored file of the attachment, if any.
+func (a attachment) file() string {
+	if a.Voice != "" {
+		return a.Voice
+	}
+	return a.Photo
+}
+
+func (s *Server) addMessage(st *model.State, childID, from, author, text string, att attachment) model.Message {
 	var mine []*model.Message
 	now := s.cfg.Now()
 	for _, x := range st.Messages {
@@ -48,7 +63,7 @@ func (s *Server) addMessage(st *model.State, childID, from, author, text, photo 
 	}
 	m := model.Message{
 		ID: newID("msg"), ChildID: childID, From: from, Author: author,
-		Text: text, Photo: photo, Created: now,
+		Text: text, Photo: att.Photo, Voice: att.Voice, VoiceMs: att.VoiceMs, Created: now,
 	}
 	st.Messages[m.ID] = &m
 	mine = append(mine, &m)
@@ -56,6 +71,7 @@ func (s *Server) addMessage(st *model.State, childID, from, author, text, photo 
 		sort.Slice(mine, func(i, j int) bool { return mine[i].Created.Before(mine[j].Created) })
 		for _, x := range mine[:len(mine)-messagesKept] {
 			s.removePhoto(x.Photo)
+			s.removePhoto(x.Voice)
 			delete(st.Messages, x.ID)
 		}
 	}
@@ -125,10 +141,10 @@ func (s *Server) handleParentSend(w http.ResponseWriter, r *http.Request, p mode
 		writeStoreErr(w, err)
 		return
 	}
-	s.parentSend(w, r, p, text, "")
+	s.parentSend(w, r, p, text, attachment{})
 }
 
-func (s *Server) parentSend(w http.ResponseWriter, r *http.Request, p model.Parent, text, photo string) {
+func (s *Server) parentSend(w http.ResponseWriter, r *http.Request, p model.Parent, text string, att attachment) {
 	var m model.Message
 	var err error
 	var devices []string
@@ -139,12 +155,12 @@ func (s *Server) parentSend(w http.ResponseWriter, r *http.Request, p model.Pare
 		}
 		// Answering means the parent has seen what the child wrote.
 		markRead(st, c.ID, "child")
-		m = s.addMessage(st, c.ID, "parent", p.Name, text, photo)
+		m = s.addMessage(st, c.ID, "parent", p.Name, text, att)
 		devices = s.childDevices(st, c.ID)
 		return nil
 	})
 	if err != nil {
-		s.removePhoto(photo) // not sent: don't keep the file
+		s.removePhoto(att.file()) // not sent: don't keep the file
 		writeStoreErr(w, err)
 		return
 	}
@@ -202,10 +218,10 @@ func (s *Server) handleDeviceSend(w http.ResponseWriter, r *http.Request, d mode
 		writeStoreErr(w, err)
 		return
 	}
-	s.deviceSend(w, d, text, "")
+	s.deviceSend(w, d, text, attachment{})
 }
 
-func (s *Server) deviceSend(w http.ResponseWriter, d model.Device, text, photo string) {
+func (s *Server) deviceSend(w http.ResponseWriter, d model.Device, text string, att attachment) {
 	var m model.Message
 	var err error
 	var familyID string
@@ -227,7 +243,7 @@ func (s *Server) deviceSend(w http.ResponseWriter, d model.Device, text, photo s
 		}
 		familyID = c.FamilyID
 		markRead(st, c.ID, "parent")
-		m = s.addMessage(st, c.ID, "child", c.Name, text, photo)
+		m = s.addMessage(st, c.ID, "child", c.Name, text, att)
 		for _, id := range s.childDevices(st, c.ID) {
 			if id != d.ID {
 				others = append(others, id)
@@ -236,7 +252,7 @@ func (s *Server) deviceSend(w http.ResponseWriter, d model.Device, text, photo s
 		return nil
 	})
 	if err != nil {
-		s.removePhoto(photo) // not sent: don't keep the file
+		s.removePhoto(att.file()) // not sent: don't keep the file
 		writeStoreErr(w, err)
 		return
 	}

@@ -66,6 +66,9 @@ data class ChatMessage(
     val text: String = "",
     /** Id of an attached picture; empty for a plain text. */
     val photo: String = "",
+    /** Id of a voice message (AAC in MP4) and its length in ms. */
+    val voice: String = "",
+    @SerialName("voice_ms") val voiceMs: Int = 0,
     val created: String = "",
     val read: Boolean = false,
 )
