@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,7 +90,9 @@ fun ChatPhoto(id: String, fetch: suspend () -> ByteArray, modifier: Modifier = M
             ) {
                 Image(b.asImageBitmap(), "عکس", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().padding(8.dp))
                 Box(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp)
+                    Modifier.align(Alignment.BottomCenter)
+                        // Above the phone's own buttons / gesture bar, never on them.
+                        .navigationBarsPadding().padding(bottom = 72.dp)
                         .clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))
                         .clickable(enabled = !saved) {
                             scope.launch {

@@ -104,6 +104,23 @@ private fun CameraBody(onClose: () -> Unit, onSend: (ByteArray) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val capture = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build() }
     val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    // The screen stays upright, but the phone may be held sideways (say, to
+    // photograph the TV): follow how it is really held, so the photo is upright.
+    DisposableEffect(capture) {
+        val listener = object : android.view.OrientationEventListener(ctx) {
+            override fun onOrientationChanged(deg: Int) {
+                if (deg == ORIENTATION_UNKNOWN) return
+                capture.targetRotation = when (deg) {
+                    in 45 until 135 -> android.view.Surface.ROTATION_270
+                    in 135 until 225 -> android.view.Surface.ROTATION_180
+                    in 225 until 315 -> android.view.Surface.ROTATION_90
+                    else -> android.view.Surface.ROTATION_0
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
+    }
 
     // (Re)bind the camera whenever the side changes; unbind when closing.
     DisposableEffect(back) {
