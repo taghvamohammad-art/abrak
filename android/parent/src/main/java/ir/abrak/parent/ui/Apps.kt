@@ -107,14 +107,24 @@ fun AppsScreen(app: ParentApp, id: String, back: () -> Unit) {
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                    CardBox(Modifier.fillMaxWidth()) {
+                    CardBox(Modifier.fillMaxWidth()) { Column {
                         SwitchRow("اپ جدید نیاز به تأیید داره", "هر نصب جدید اول برای شما فرستاده می‌شه.", d.rules.approveNewApps, !actions.busy) { on ->
                             actions.run(if (on) "اپ‌های جدید منتظر تأیید می‌مونن" else "اپ‌های جدید بدون تأیید باز می‌شن") {
                                 app.call { it.putRules(id, d.rules.copy(approveNewApps = on)) }
                                 app.loadChild(id)
                             }
                         }
-                    }
+                        HorizontalDivider(color = Palette.Ground)
+                        SwitchRow(
+                            "VPN مسدود", "هم اپ‌های VPN بسته می‌شوند و هم هیچ VPNی روشن نمی‌شود. خاموش: VPN آزاد است (مثلاً برای تلویزیون).",
+                            d.rules.blockVpnApps, !actions.busy,
+                        ) { on ->
+                            actions.run(if (on) "VPN مسدود شد" else "VPN آزاد شد") {
+                                app.call { it.putRules(id, d.rules.copy(blockVpnApps = on)) }
+                                app.loadChild(id)
+                            }
+                        }
+                    } }
                     if (all.size > 8) {
                         OutlinedTextField(query, { query = it.take(40) }, label = { Text("جست‌وجوی اپ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
