@@ -173,8 +173,21 @@ fun HomeScreen(app: ParentApp, state: ParentState, go: (Screen) -> Unit) {
                                 p.name.ifBlank { "والد دیگر" }, style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                             )
+                            // Message (with the unread count) and call, side by side.
+                            Box {
+                                SquareButton(
+                                    R.drawable.ic_chat, "پیام به ${p.name}", { go(Screen.Chat(PARENTS_CHAT)) },
+                                    size = 40, radius = 14, iconSize = 18,
+                                )
+                                val unread = o?.parentsUnread ?: 0
+                                if (unread > 0) Text(
+                                    Fa.num(unread), color = Color.White, style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Palette.Candy)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
                             SquareButton(
-                                R.drawable.ic_phone, "تماس با ${p.name}",
+                                R.drawable.ic_call, "تماس با ${p.name}",
                                 { caller { app.callParent(p.id, p.name.ifBlank { "والد دیگر" }) } },
                                 size = 40, radius = 14, iconSize = 18,
                             )
@@ -353,7 +366,7 @@ private fun ChildCard(c: ChildSummary, detail: ChildDetail?, tint: Tint, onCall:
             }
         }
         // In-app call to the child's phone, right from the card.
-        if (onCall != null) SquareButton(R.drawable.ic_phone, "تماس با ${c.name}", onCall, size = 42, radius = 14, iconSize = 19)
+        if (onCall != null) SquareButton(R.drawable.ic_call, "تماس با ${c.name}", onCall, size = 42, radius = 14, iconSize = 19)
     }
 }
 

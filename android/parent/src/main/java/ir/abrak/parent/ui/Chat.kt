@@ -57,11 +57,21 @@ import ir.abrak.parent.ParentApp
 import ir.abrak.ui.Palette
 import kotlinx.coroutines.CancellationException
 
-/** Chat with one child. Opening it marks the child's messages read ("دیده شد" on the phone). */
+/** The parents' own chat uses this id in place of a child id (same screen, same endpoints). */
+const val PARENTS_CHAT = "parents"
+
+/**
+ * Chat with one child — or, for [PARENTS_CHAT], between the parents.
+ * Opening it marks the other side's messages read ("دیده شد").
+ */
 @Composable
 fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
     val actions = rememberActions()
     val details by app.details.collectAsStateWithLifecycle()
+    val parentsChat = id == PARENTS_CHAT
+    val me = app.state.value.overview?.me.orEmpty()
+    val otherParents = app.state.value.overview?.parents.orEmpty().filter { it.id != me }
+    fun isMine(m: ChatMessage) = if (parentsChat) m.parentId == me else m.from == "parent"
     var messages by remember { mutableStateOf<List<ChatMessage>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
@@ -72,7 +82,7 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
             val m = app.call { it.messages(id) }
             messages = m
             failed = false
-            if (m.any { it.from == "child" && !it.read }) {
+            if (m.any { !isMine(it) && !it.read }) {
                 app.call { it.readMessages(id) }
                 app.refresh()
             }
@@ -118,19 +128,24 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
     }
     LaunchedEffect(messages?.size) { messages?.let { if (it.isNotEmpty()) list.animateScrollToItem(it.lastIndex) } }
 
-    val name = details[id]?.name ?: app.state.value.overview?.children?.firstOrNull { it.id == id }?.name.orEmpty()
+    val name = if (parentsChat) otherParents.joinToString("، ") { it.name.ifBlank { "والد دیگر" } }.ifBlank { "والدین" }
+    else details[id]?.name ?: app.state.value.overview?.children?.firstOrNull { it.id == id }?.name.orEmpty()
     // In-app voice call to the child's phone (needs the microphone once).
     val messenger = LocalMessenger.current
     val callScope = rememberCoroutineScope()
     fun placeCall() {
-        callScope.launch { app.startCall(id, name)?.let { messenger.show(it) } }
+        callScope.launch {
+            val msg = if (parentsChat) otherParents.firstOrNull()?.let { app.callParent(it.id, it.name.ifBlank { "والد دیگر" }) }
+            else app.startCall(id, name)
+            msg?.let { messenger.show(it) }
+        }
     }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) placeCall() else messenger.show("برای تماس، اجازه‌ی میکروفون لازم است")
     }
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(name, back, "پیام‌ها") {
-            SquareButton(R.drawable.ic_phone, "تماس", {
+        TopBar(name, back, if (parentsChat) "پیام بین والدین" else "پیام‌ها") {
+            if (!parentsChat || otherParents.size == 1) SquareButton(R.drawable.ic_call, "تماس", {
                 if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) placeCall()
                 else mic.launch(android.Manifest.permission.RECORD_AUDIO)
             })
@@ -147,13 +162,14 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
             ) {
                 if (m.isEmpty()) item {
                     Text(
-                        "هنوز پیامی نیست. ${name.ifBlank { "فرزندتان" }} از ابرک، حتی وقتی گوشی قفل کامل است، می‌تواند برایتان بنویسد.",
+                        if (parentsChat) "هنوز پیامی نیست. این گفتگو فقط بین والدین است و بچه‌ها آن را نمی‌بینند."
+                        else "هنوز پیامی نیست. ${name.ifBlank { "فرزندتان" }} از ابرک، حتی وقتی گوشی قفل کامل است، می‌تواند برایتان بنویسد.",
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp),
                     )
                 }
                 items(m, key = { it.id }) { msg ->
-                    Bubble(msg, { app.call { it.photo(id, msg.photo) } }, { app.call { it.voice(id, msg.voice) } })
+                    Bubble(msg, isMine(msg), !parentsChat, { app.call { it.photo(id, msg.photo) } }, { app.call { it.voice(id, msg.voice) } })
                 }
             }
         }
@@ -193,8 +209,7 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
 }
 
 @Composable
-private fun Bubble(m: ChatMessage, fetch: suspend () -> ByteArray, fetchVoice: suspend () -> ByteArray) {
-    val mine = m.from == "parent"
+private fun Bubble(m: ChatMessage, mine: Boolean, showAuthor: Boolean, fetch: suspend () -> ByteArray, fetchVoice: suspend () -> ByteArray) {
     // Right-to-left layout: Start is the right edge, where my messages go.
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterStart else Alignment.CenterEnd) {
         Column(
@@ -202,7 +217,7 @@ private fun Bubble(m: ChatMessage, fetch: suspend () -> ByteArray, fetchVoice: s
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            if (mine && m.author.isNotBlank()) Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
+            if (showAuthor && mine && m.author.isNotBlank()) Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
             if (m.photo.isNotEmpty()) ChatPhoto(m.photo, fetch, Modifier.padding(vertical = 4.dp))
             if (m.voice.isNotEmpty()) ChatVoice(m.voice, m.voiceMs, fetchVoice, if (mine) Color.White else Palette.Indigo, Modifier.padding(vertical = 4.dp))
             if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (mine) Color.White else Palette.Ink)

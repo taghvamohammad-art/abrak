@@ -201,3 +201,42 @@ func TestServerUpdateOwnerOnly(t *testing.T) {
 	e.do("GET", "/api/v1/server/version", other.Token, nil, 403, nil)
 	e.do("POST", "/api/v1/server/update", other.Token, nil, 403, nil)
 }
+
+// The parents' own chat: "parents" in place of a child id; the child never sees it.
+func TestParentsChat(t *testing.T) {
+	e := newEnv(t)
+	dad, _, dtok, _ := e.setupFamily()
+	var inv struct{ Code string }
+	e.do("POST", "/api/v1/family/invite", dad, map[string]any{}, 200, &inv)
+	var reg struct{ Token string }
+	e.do("POST", "/api/v1/parent/register", "", map[string]any{"setup_code": inv.Code, "name": "مامان"}, 200, &reg)
+	mom := reg.Token
+
+	var m model.Message
+	e.do("POST", "/api/v1/children/parents/messages", dad, map[string]any{"text": "نون بگیر"}, 201, &m)
+	if m.ParentID == "" || m.From != "parent" {
+		t.Fatalf("message %+v", m)
+	}
+	var fam struct {
+		ParentsUnread int `json:"parents_unread"`
+	}
+	e.do("GET", "/api/v1/family", mom, nil, 200, &fam)
+	if fam.ParentsUnread != 1 {
+		t.Fatalf("mom unread %d", fam.ParentsUnread)
+	}
+	e.do("GET", "/api/v1/family", dad, nil, 200, &fam)
+	if fam.ParentsUnread != 0 {
+		t.Fatalf("dad unread %d (his own message)", fam.ParentsUnread)
+	}
+	e.do("POST", "/api/v1/children/parents/messages/read", mom, nil, 204, nil)
+	var list []model.Message
+	e.do("GET", "/api/v1/children/parents/messages", dad, nil, 200, &list)
+	if len(list) != 1 || !list[0].Read {
+		t.Fatalf("dad sees %+v", list)
+	}
+	var kid []model.Message
+	e.do("GET", "/api/v1/device/messages", dtok, nil, 200, &kid)
+	if len(kid) != 0 {
+		t.Fatalf("child sees the parents' chat: %+v", kid)
+	}
+}

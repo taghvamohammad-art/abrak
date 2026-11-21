@@ -95,7 +95,7 @@ func (s *Server) servePhoto(w http.ResponseWriter, r *http.Request, id string) {
 func (s *Server) handleParentPhoto(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	// Check the child first so nothing is stored for someone else's child.
 	if err := s.st.View(func(st *model.State) error {
-		_, err := s.childOf(st, p, r.PathValue("id"))
+		_, _, err := s.threadOf(st, p, r.PathValue("id"))
 		return err
 	}); err != nil {
 		writeStoreErr(w, err)
@@ -121,11 +121,11 @@ func (s *Server) handleDevicePhoto(w http.ResponseWriter, r *http.Request, d mod
 func (s *Server) handleParentGetPhoto(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	photo := r.PathValue("photo")
 	err := s.st.View(func(st *model.State) error {
-		c, err := s.childOf(st, p, r.PathValue("id"))
+		thread, _, err := s.threadOf(st, p, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		if !photoOf(st, c.ID, photo) {
+		if !photoOf(st, thread, photo) {
 			return errNotFound
 		}
 		return nil

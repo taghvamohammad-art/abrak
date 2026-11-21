@@ -246,10 +246,13 @@ func (s *Server) handleFamily(w http.ResponseWriter, r *http.Request, p model.Pa
 		// Admin is the family's first parent: the only one who may remove
 		// other parents or disconnect a child's phone.
 		Admin string `json:"admin"`
+		// Unread messages from the other parents in the parents' chat.
+		ParentsUnread int `json:"parents_unread"`
 	}
 	out.Me, out.Owner = p.ID, p.Owner
 	s.st.View(func(st *model.State) error {
 		out.Admin = familyAdmin(st, p.FamilyID)
+		out.ParentsUnread = parentsUnread(st, p)
 		f := *st.Families[p.FamilyID]
 		out.Family = &f
 		out.Children = []ChildSummary{}

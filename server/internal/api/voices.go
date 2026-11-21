@@ -83,7 +83,7 @@ func (s *Server) serveVoice(w http.ResponseWriter, r *http.Request, id string) {
 
 func (s *Server) handleParentVoice(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	if err := s.st.View(func(st *model.State) error {
-		_, err := s.childOf(st, p, r.PathValue("id"))
+		_, _, err := s.threadOf(st, p, r.PathValue("id"))
 		return err
 	}); err != nil {
 		writeStoreErr(w, err)
@@ -109,11 +109,11 @@ func (s *Server) handleDeviceVoice(w http.ResponseWriter, r *http.Request, d mod
 func (s *Server) handleParentGetVoice(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	voice := r.PathValue("voice")
 	err := s.st.View(func(st *model.State) error {
-		c, err := s.childOf(st, p, r.PathValue("id"))
+		thread, _, err := s.threadOf(st, p, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		if !voiceOf(st, c.ID, voice) {
+		if !voiceOf(st, thread, voice) {
 			return errNotFound
 		}
 		return nil

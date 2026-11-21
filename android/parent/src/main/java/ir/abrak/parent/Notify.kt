@@ -122,6 +122,18 @@ object Notifier {
             val text = if (unread.size == 1) unread.last().preview else "${unread.last().preview}\n(${Fa.num(unread.size)} پیام خوانده‌نشده)"
             show(app, "msg-" + c.id, CH_MESSAGES, "پیام از ${c.name}", text, chatChild = c.id)
         }
+        // The parents' own chat: one notification, titled with who wrote last.
+        if (o.parentsUnread == 0) {
+            cancel(app, "msg-parents")
+        } else {
+            val unread = app.call { it.messages("parents") }.filter { it.parentId != o.me && !it.read }
+            keep += unread.map { it.id }
+            val fresh = unread.filter { it.id !in seenMsg }
+            if (fresh.isNotEmpty() && app.openChat != "parents") {
+                val text = if (unread.size == 1) unread.last().preview else "${unread.last().preview}\n(${Fa.num(unread.size)} پیام خوانده‌نشده)"
+                show(app, "msg-parents", CH_MESSAGES, "پیام از ${unread.last().author.ifBlank { "والد دیگر" }}", text, chatChild = "parents")
+            }
+        }
         app.store.seenMessages = keep
 
         if (o.unackedAlerts > 0) {
