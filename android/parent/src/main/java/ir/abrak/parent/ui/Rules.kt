@@ -168,7 +168,7 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
                 Column {
                     SwitchRow("اپ جدید نیاز به تأیید داره", "هر نصب جدید تا وقتی شما تصمیم نگرفتید بسته می‌مونه.", draft.approveNewApps) { draft = draft.copy(approveNewApps = it) }
                     HorizontalDivider(color = Palette.Ground)
-                    SwitchRow("اپ‌های VPN مسدود", "برای جلوگیری از دور زدن قوانین اینترنت.", draft.blockVpnApps) { draft = draft.copy(blockVpnApps = it) }
+                    SwitchRow("VPN مسدود", "هم اپ‌های VPN بسته می‌شوند و هم هیچ VPNی روشن نمی‌شود. خاموش: VPN آزاد است (مثلاً برای تلویزیون).", draft.blockVpnApps) { draft = draft.copy(blockVpnApps = it) }
                     HorizontalDivider(color = Palette.Ground)
                     LinkRow("قوانین اپ‌ها", "${Fa.num(d.installed.size)} اپ نصب‌شده · ${Fa.num(d.rules.apps.size)} قانون") { go(Screen.Apps(id)) }
                 }
