@@ -23,6 +23,19 @@ import kotlinx.coroutines.delay
 
 /** The call page: over the lock screen, wakes the screen, closes itself after the call. */
 class CallActivity : ComponentActivity() {
+    /** Volume keys while it rings silence it, as with normal phone calls. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ||
+            keyCode == android.view.KeyEvent.KEYCODE_VOLUME_MUTE
+        ) {
+            if (Calls.state.value?.phase == CallPhase.RINGING_IN) {
+                Calls.silenceRinging()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 27) {
