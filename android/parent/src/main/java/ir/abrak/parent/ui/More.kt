@@ -411,7 +411,7 @@ private fun FamilyCards(app: ParentApp, state: ParentState) {
                     Text(
                         p.name + (if (p.id == o.admin) " · مدیر خانواده" else "") + if (p.id == o.me) " (این گوشی)" else "", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     if (p.id != o.me) {
-                        SquareButton(R.drawable.ic_phone, "تماس با ${p.name}", { caller { app.callParent(p.id, p.name) } }, size = 40, radius = 14, iconSize = 18)
+                        SquareButton(R.drawable.ic_call, "تماس با ${p.name}", { caller { app.callParent(p.id, p.name) } }, size = 40, radius = 14, iconSize = 18)
                         // Only the family's admin (who invited the others) may remove a parent.
                         if (o.admin.isBlank() || o.me == o.admin) TextButton({ remove = p }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                     }

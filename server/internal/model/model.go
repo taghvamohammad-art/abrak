@@ -184,13 +184,17 @@ type TimeRequest struct {
 	Decided  time.Time `json:"decided,omitempty"`
 }
 
-// Message is one line of the chat between a child and the family's parents.
+// Message is one line of the chat between a child and the family's parents,
+// or (ChildID "parents-<family id>") of the parents' own chat.
 type Message struct {
 	ID      string `json:"id"`
 	ChildID string `json:"child_id"`
 	From    string `json:"from"`   // child | parent
 	Author  string `json:"author"` // display name
-	Text    string `json:"text"`
+	// ParentID: which parent wrote it (from = parent). In the parents' own
+	// chat this is what tells "mine" from the other parent's.
+	ParentID string `json:"parent_id,omitempty"`
+	Text     string `json:"text"`
 	// Photo is the id of an attached picture (GET …/photos/{id}); text is then an optional caption.
 	Photo string `json:"photo,omitempty"`
 	// Voice is the id of a voice message (GET …/voices/{id}, AAC in MP4), VoiceMs its length.

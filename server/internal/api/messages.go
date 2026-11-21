@@ -19,6 +19,48 @@ const (
 	messagesShown = 100
 )
 
+// The parents' own chat: the path id "parents" in place of a child id, on
+// the same endpoints (messages, read, photos, voices). Stored like a child's
+// chat under the thread id "parents-<family id>"; children never see it.
+const parentsThread = "parents"
+
+// threadOf resolves a path id to a chat thread: a child of this parent's
+// family, or the family's parents' chat.
+func (s *Server) threadOf(st *model.State, p model.Parent, id string) (thread string, parents bool, err error) {
+	if id == parentsThread {
+		return "parents-" + p.FamilyID, true, nil
+	}
+	c, err := s.childOf(st, p, id)
+	if err != nil {
+		return "", false, err
+	}
+	return c.ID, false, nil
+}
+
+// markReadByParent marks the other parents' messages in the parents' chat read.
+func markReadByParent(st *model.State, thread, me string) bool {
+	changed := false
+	for _, m := range st.Messages {
+		if m.ChildID == thread && m.ParentID != me && !m.Read {
+			m.Read = true
+			changed = true
+		}
+	}
+	return changed
+}
+
+// parentsUnread counts the other parents' unread messages to me.
+func parentsUnread(st *model.State, p model.Parent) int {
+	thread := "parents-" + p.FamilyID
+	n := 0
+	for _, m := range st.Messages {
+		if m.ChildID == thread && m.ParentID != p.ID && !m.Read {
+			n++
+		}
+	}
+	return n
+}
+
 func listMessages(st *model.State, childID string) []model.Message {
 	out := []model.Message{}
 	for _, m := range st.Messages {
@@ -120,11 +162,11 @@ func (s *Server) childDevices(st *model.State, childID string) []string {
 func (s *Server) handleParentMessages(w http.ResponseWriter, r *http.Request, p model.Parent) {
 	var out []model.Message
 	err := s.st.View(func(st *model.State) error {
-		c, err := s.childOf(st, p, r.PathValue("id"))
+		thread, _, err := s.threadOf(st, p, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		out = listMessages(st, c.ID)
+		out = listMessages(st, thread)
 		return nil
 	})
 	if err != nil {
@@ -148,15 +190,24 @@ func (s *Server) parentSend(w http.ResponseWriter, r *http.Request, p model.Pare
 	var m model.Message
 	var err error
 	var devices []string
+	var event string
 	err = s.st.Update(func(st *model.State) error {
-		c, err := s.childOf(st, p, r.PathValue("id"))
+		thread, parents, err := s.threadOf(st, p, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		// Answering means the parent has seen what the child wrote.
-		markRead(st, c.ID, "child")
-		m = s.addMessage(st, c.ID, "parent", p.Name, text, att)
-		devices = s.childDevices(st, c.ID)
+		// Answering means the parent has seen what the other side wrote.
+		if parents {
+			markReadByParent(st, thread, p.ID)
+			event = parentsThread
+		} else {
+			markRead(st, thread, "child")
+			devices = s.childDevices(st, thread)
+			event = thread
+		}
+		m = s.addMessage(st, thread, "parent", p.Name, text, att)
+		m.ParentID = p.ID
+		st.Messages[m.ID].ParentID = p.ID
 		return nil
 	})
 	if err != nil {
@@ -167,7 +218,7 @@ func (s *Server) parentSend(w http.ResponseWriter, r *http.Request, p model.Pare
 	for _, d := range devices {
 		s.hub.PublishDevice(d, Event{Type: "message"})
 	}
-	s.hub.PublishFamily(p.FamilyID, Event{Type: "message", ChildID: m.ChildID})
+	s.hub.PublishFamily(p.FamilyID, Event{Type: "message", ChildID: event})
 	writeJSON(w, http.StatusCreated, m)
 }
 
@@ -177,13 +228,18 @@ func (s *Server) handleParentRead(w http.ResponseWriter, r *http.Request, p mode
 	var devices []string
 	var childID string
 	err := s.st.Update(func(st *model.State) error {
-		c, err := s.childOf(st, p, r.PathValue("id"))
+		thread, parents, err := s.threadOf(st, p, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		childID = c.ID
-		changed = markRead(st, c.ID, "child")
-		devices = s.childDevices(st, c.ID)
+		if parents {
+			childID = parentsThread
+			changed = markReadByParent(st, thread, p.ID)
+			return nil
+		}
+		childID = thread
+		changed = markRead(st, thread, "child")
+		devices = s.childDevices(st, thread)
 		return nil
 	})
 	if err != nil {

@@ -64,6 +64,8 @@ data class ChatMessage(
     val author: String = "",
     /** The text, or a picture's optional caption. */
     val text: String = "",
+    /** Which parent wrote it; tells "mine" apart in the parents' own chat. */
+    @SerialName("parent_id") val parentId: String = "",
     /** Id of an attached picture; empty for a plain text. */
     val photo: String = "",
     /** Id of a voice message (AAC in MP4) and its length in ms. */
@@ -234,6 +236,8 @@ data class FamilyOverview(
     val owner: Boolean = false,
     /** The family's admin (its first parent): only they remove parents or a child's phone. */
     val admin: String = "",
+    /** Unread messages from the other parents in the parents' chat. */
+    @SerialName("parents_unread") val parentsUnread: Int = 0,
 )
 
 @Serializable

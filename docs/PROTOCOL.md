@@ -84,6 +84,8 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | POST | /api/v1/alerts/{id}/ack | | |
 | GET | /api/v1/parent/events | | SSE: `status`, `request`, `alert`, `message`, `location`, `call`, `call_signal` |
 
+**Parents' chat:** the path id `parents` in place of a child id, on `messages`, `messages/read`, `photos` and `voices`, is the parents' own chat (children never see it). Each message carries `parent_id`; "read" means seen by the other parent. `GET /api/v1/family` reports `parents_unread`; the SSE `message` event has `child_id: "parents"`.
+
 **Family admin:** the parent who set the family up (`Family.admin_id`; for older data the server owner, else the earliest parent). Only the admin removes parents or unpairs phones; every parent can do everything else.
 
 Every change to a child increments `policy_version` and pushes `{"type":"policy","version":N}` to that child's devices. The summary's `policy_applied` becomes true once the phone reports that version in a heartbeat. This is how the parent app shows "applied on the phone".
