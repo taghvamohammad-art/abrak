@@ -48,9 +48,10 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | POST | /api/v1/parent/register | `{setup_code,name,family_name?}` | → `{token,parent_id,family_id}`; `setup_code` is the server log's setup code (first parent, becomes the server owner) or an invite code |
-| GET | /api/v1/family | | dashboard: children summaries, pending requests, unacked alert count, `parents`, `me`, `owner` |
+| GET | /api/v1/family | | dashboard: children summaries, pending requests, unacked alert count, `parents`, `me`, `owner`, `admin` (the family admin's parent id) |
 | POST | /api/v1/family/invite | `{new_family?}` | → `{code,expires}` (8 digits, 24 h, single use), entered as `setup_code` in register. Default: another parent joins this family. `new_family` (server owner only, else 403): starts a separate family |
-| DELETE | /api/v1/parents/{id} | | remove another parent of the family (not yourself) |
+| PATCH | /api/v1/parent/me | `{name}` | rename yourself; the children's policies are bumped so their call buttons show the new name |
+| DELETE | /api/v1/parents/{id} | | remove another parent of the family (not yourself); **family admin only** (else 403) |
 | GET | /api/v1/server/version | `?check=1` | server owner only (else 403): `{version,version_code,available?,can_update}`; `check=1` syncs the update index first |
 | POST | /api/v1/server/update | | server owner only: installs `ir.abrak.server` from the update mirror (hash-checked) and restarts into it after answering 202 |
 | POST | /api/v1/children | `{name,birth_year?,kind?,daily_limit_min?}` | new child with default rules; `kind:"tv"` makes a shared TV profile (TV defaults: 2 h/day, sleep 22–07, no chat). Summaries and the policy carry `kind` |
@@ -58,16 +59,22 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | PATCH | /api/v1/children/{id} | `{name?,birth_year?}` | |
 | PUT | /api/v1/children/{id}/rules | Rules | full replace, validated |
 | POST | /api/v1/children/{id}/adjust | `{minutes}` | ±minutes for **today** only |
+| POST | /api/v1/children/{id}/free | `{minutes:0..720}` | "parents watching" (meant for a TV): no limits until then, and that time isn't the child's. Sets `free_from`/`free_until` (unix ms) in the policy and `free_until` in the summary; `0` ends it now |
 | POST | /api/v1/children/{id}/lock | `{on}` | instant lock |
 | POST | /api/v1/children/{id}/internet | `{blocked}` | |
 | POST | /api/v1/children/{id}/full-lock | `{on}` | phone pinned to ابرک: only chat and calls to `rules.contacts` |
 | GET | /api/v1/children/{id}/messages | | chat, oldest first (newest 100) |
 | POST | /api/v1/children/{id}/messages | `{text}` | ≤ 500 chars; also marks the child's messages read |
 | POST | /api/v1/children/{id}/messages/read | | parent opened the chat |
+| POST | /api/v1/children/{id}/photos?text= | raw image | jpeg/png/webp, ≤ 3 MB (apps shrink to ~1280 px); becomes a chat message with `photo` and optional caption |
+| GET | /api/v1/children/{id}/photos/{photo} | | the picture of a message |
 | POST | /api/v1/children/{id}/pairing | | → `{code,expires}` (6 digits, 10 min) |
 | GET | /api/v1/children/{id}/usage | | last 90 days |
-| DELETE | /api/v1/devices/{id} | | unpair |
-| POST | /api/v1/parents/{id}/calls | | call the other parent in the family → 201 `{call_id,ice_servers}`; signals via /api/v1/calls/{id}/signal |
+| DELETE | /api/v1/devices/{id} | | unpair; **family admin only** (else 403) |
+| GET | /api/v1/calls/ice | | `{ice_servers}` (STUN/TURN with short-lived credentials) |
+| POST | /api/v1/children/{id}/calls | | call the child: every phone of the child rings, the first to answer takes it → 201 `{call_id,ice_servers}` |
+| POST | /api/v1/parents/{id}/calls | | call the other parent in the family → 201 `{call_id,ice_servers}` |
+| POST | /api/v1/calls/{id}/signal | `{kind,data?}` | WebRTC signalling; see "Voice calls" |
 | POST | /api/v1/children/{id}/locate | | "where is it now?" → 202 `{online,devices}`; pushes `{"type":"locate"}` to the phones; parents get `{"type":"location"}` when one answers |
 | POST | /api/v1/devices/{id}/update | | ask the phone to update ابرک now → 202 `{online}`; pushes `{"type":"update"}`, or `update:true` in its next heartbeat reply |
 | GET | /api/v1/requests[?status=all] | | |
@@ -75,7 +82,9 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | POST | /api/v1/requests/{id}/deny | | |
 | GET | /api/v1/alerts | | newest 100 |
 | POST | /api/v1/alerts/{id}/ack | | |
-| GET | /api/v1/parent/events | | SSE: `status`, `request`, `alert`, `message` hints |
+| GET | /api/v1/parent/events | | SSE: `status`, `request`, `alert`, `message`, `location`, `call`, `call_signal` |
+
+**Family admin:** the parent who set the family up (`Family.admin_id`; for older data the server owner, else the earliest parent). Only the admin removes parents or unpairs phones; every parent can do everything else.
 
 Every change to a child increments `policy_version` and pushes `{"type":"policy","version":N}` to that child's devices. The summary's `policy_applied` becomes true once the phone reports that version in a heartbeat. This is how the parent app shows "applied on the phone".
 
@@ -93,6 +102,12 @@ Every change to a child increments `policy_version` and pushes `{"type":"policy"
 | GET | /api/v1/device/messages | | same list as the parent's |
 | POST | /api/v1/device/messages | `{text}` | refused (400) after 30 unread messages in a row |
 | POST | /api/v1/device/messages/read | | child opened the chat |
+| POST | /api/v1/device/photos?text= | raw image | as the parent's |
+| GET | /api/v1/device/photos/{photo} | | |
+| POST | /api/v1/device/location | `{lat,lon,accuracy_m,provider,time}` or `{error}` | answer to a `locate` event |
+| GET | /api/v1/device/calls/ice | | |
+| POST | /api/v1/device/calls | `{parent_id}` | the child calls one parent (allowed even in full lock) |
+| POST | /api/v1/device/calls/{id}/signal | `{kind,data?}` | |
 
 A `401` on any device call means the device was unpaired.
 
@@ -104,8 +119,12 @@ Policy:
  "rules":{"daily_limit_min":180,"schedules":[{"name":"خواب","kind":"sleep","days":[],"start":"22:00","end":"07:00"}],
           "apps":[{"package":"com.google.android.youtube","mode":"limit","limit_min":60}],
           "locked":false,"internet_blocked":false,"approve_new_apps":true,"block_vpn_apps":true,
-          "full_lock":false,"contacts":[{"name":"مامان","phone":"09121234567"}]}}
+          "full_lock":false,"contacts":[{"name":"مامان","phone":"09121234567"}]},
+ "kind":"phone","parents":[{"id":"…","name":"مامان"}],"free_from":0,"free_until":0}
 ```
+
+- `kind` is `"phone"` or `"tv"`. `parents` feeds the child's in-app call buttons.
+- `free_from`..`free_until` (server-clock unix ms): "parents watching". While now is inside it, nothing is limited (no lock, no blocked apps, internet open), and usage inside any such window isn't counted (the phone keeps the windows for two days, so ending one early still counts correctly).
 
 - Effective limit today is `daily_limit_min + today_extra_min`, applied only when the device's local date equals `date`.
 - App modes:
@@ -132,6 +151,15 @@ The server never lowers a day's recorded `used_min`, so wiping app data doesn't 
 - `offline` is not raised while a `sleep` schedule is on, nor in the first `OfflineAfter` after it ends: a phone dozing at night is expected.
 - `permissions_ok` changing from true to false (a newly paired phone starts as "unknown", so the first heartbeat before usage access is granted doesn't count)
 - returning online after an offline alert
+
+## Voice calls
+
+WebRTC audio, signalled through the server; media goes peer-to-peer, or through the server's built-in TURN relay when that fails.
+
+- A call starts with one of the `…/calls` POSTs. The callee gets an SSE event `{"type":"call","call_id","name","ice"}` and its app rings (full-screen notification).
+- Both sides then POST `{kind,data?}` to their `…/signal` endpoint; the server forwards it to the other side as an SSE `{"type":"call_signal","call_id","kind","data"}` event. Kinds: `accept`, `decline`, `offer`, `answer`, `ice`, `hangup`. The server itself sends `missed` (no answer within 45 s; also adds «📞 تماس بی‌پاسخ» to the chat) and `taken` (another phone of the same child answered).
+- One call per person at a time: busy, or a child with no phone connected, → 409.
+- ICE servers: STUN plus TURN at `turn:<ABRAK_PUBLIC_IP>:3478` with coturn-style time-limited credentials (`user = "<expiry>:<who>"`, `password = base64(HMAC-SHA1(secret, user))`). The relay is in the server itself (`internal/turn`, UDP 3478 and relay ports 49160–49200), enabled when `ABRAK_PUBLIC_IP` is set; see `docs/CALLS.md`.
 
 ## Server self-update
 

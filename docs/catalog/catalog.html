@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:V;src:url(fonts/Vazirmatn-Regular.ttf);font-weight:400}
+@font-face{font-family:V;src:url(fonts/Vazirmatn-Medium.ttf);font-weight:500}
+@font-face{font-family:V;src:url(fonts/Vazirmatn-Bold.ttf);font-weight:700}
+@font-face{font-family:V;src:url(fonts/Vazirmatn-ExtraBold.ttf);font-weight:800}
+@font-face{font-family:V;src:url(fonts/Vazirmatn-Black.ttf);font-weight:900}
+:root{
+  --ink:#141B2D;--sub:#5B6478;--ground:#F2F4F8;--lav:#F4F2FF;--indigo:#3B4CCA;--hero:#5262DA;
+  --green:#12A37F;--greenT:#0B7A5C;--greenS:#E6F5EF;--orange:#E07B2E;--orangeT:#8A4416;--orangeS:#FCEBDD;
+  --violet:#6C5CE0;--violetS:#ECEBFB;--night:#0F1324;--nightCard:#171C33;--nightSub:#A6AEC6;--mint:#3DDBA8;
+  --navy:#1E2A78;--navySub:#4E559A;--lemon:#FFC93C;--candy:#FF5C8A;--cyan:#3DE0FF;--lime:#B6F36A;--pink:#FF6FB5;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:V;background:#ddd;color:var(--ink)}
+.page{width:1080px;height:1350px;position:relative;overflow:hidden;margin:0 0 20px}
+.pad{padding:70px 72px}
+h1{font-weight:900;font-size:76px;line-height:1.15}
+h2{font-weight:900;font-size:58px;line-height:1.2}
+.kicker{font-weight:700;font-size:26px;letter-spacing:0;opacity:.85}
+.lead{font-size:28px;line-height:1.7;font-weight:500}
+.pnum{position:absolute;bottom:34px;left:72px;font-size:20px;font-weight:700;opacity:.55}
+.brandline{position:absolute;bottom:34px;right:72px;font-size:20px;font-weight:700;opacity:.55}
+
+/* phone */
+.phone{width:330px;height:690px;border-radius:52px;background:#0c0f1a;padding:12px;box-shadow:0 30px 70px rgba(20,27,45,.28),0 0 0 2px rgba(255,255,255,.08) inset;position:relative;flex:none}
+.phone .scr{width:100%;height:100%;border-radius:41px;overflow:hidden;position:relative;font-size:14px}
+.phone .notch{position:absolute;top:22px;left:50%;transform:translateX(-50%);width:84px;height:22px;border-radius:12px;background:#0c0f1a;z-index:5}
+.sm{transform:scale(.86);transform-origin:top center}
+.status{height:44px;display:flex;align-items:center;justify-content:space-between;padding:10px 26px 0;font-size:12px;font-weight:700}
+
+/* parent screens */
+.pscr{background:var(--ground);height:100%;color:var(--ink)}
+.ptop{padding:6px 18px 10px;display:flex;align-items:center;justify-content:space-between}
+.ptop b{font-size:20px;font-weight:900}
+.chip{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px}
+.card{background:#fff;border-radius:22px;padding:14px;margin:0 14px 10px}
+.row{display:flex;align-items:center;gap:10px}
+.avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:18px;color:#fff;flex:none}
+.bar{height:8px;border-radius:8px;background:var(--violetS);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:8px;background:var(--violet)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:0 14px 10px}
+.tile{background:#fff;border-radius:16px;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:10.5px;font-weight:700}
+.tile.on{background:var(--ink);color:#fff}
+.tile svg{width:20px;height:20px}
+.btnrow{display:flex;gap:6px;margin-top:10px}
+.btnrow span{flex:1;text-align:center;background:#fff;border-radius:12px;padding:7px 0;font-weight:800;font-size:13px;color:var(--indigo)}
+.btnrow span.main{background:var(--hero);color:#fff;flex:1.3}
+.tabbar{position:absolute;bottom:0;left:0;right:0;height:62px;background:#fff;display:flex;justify-content:space-around;align-items:center;font-size:10px;font-weight:700;color:var(--sub)}
+.tabbar .on{color:var(--indigo)}
+
+/* ring */
+.ring{position:relative;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0}
+.ring .in{text-align:center;position:relative}
+
+/* feature list */
+.feat{display:flex;gap:18px;align-items:flex-start}
+.feat .ic{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;flex:none}
+.feat .ic svg{width:30px;height:30px}
+.feat b{display:block;font-size:26px;font-weight:800;margin-bottom:2px}
+.feat p{font-size:20px;line-height:1.6;color:var(--sub);font-weight:500}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:30px 36px}
+
+.label{text-align:center;font-weight:800;font-size:22px;margin-top:18px}
+.label small{display:block;font-weight:500;font-size:17px;opacity:.7;margin-top:2px}
+</style>
+</head>
+<body>
+
+<!-- ============ 1. COVER ============ -->
+<section class="page" id="p1" style="background:linear-gradient(160deg,#1F1A5C 0%,#4B2296 48%,#B0306E 100%);color:#fff">
+  <svg style="position:absolute;inset:0" width="1080" height="1350">
+    <circle cx="930" cy="170" r="260" fill="#3DE0FF" opacity=".10"/>
+    <circle cx="120" cy="1180" r="300" fill="#FF6FB5" opacity=".13"/>
+    <g fill="#fff" opacity=".7"><circle cx="160" cy="140" r="3"/><circle cx="300" cy="260" r="2"/><circle cx="820" cy="420" r="2.5"/><circle cx="980" cy="620" r="2"/><circle cx="90" cy="520" r="2"/><circle cx="620" cy="110" r="2"/></g>
+  </svg>
+  <div class="pad" style="position:relative">
+    <div class="kicker" style="color:#D9D2FF">کنترل والدین برای گوشی و تلویزیون · روی سرور خودتان</div>
+    <h1 style="margin-top:18px">کودک‌بان <span style="color:#B6F36A">+</span> ابرک</h1>
+    <p class="lead" style="margin-top:18px;color:#ECE8FF;max-width:860px">
+      وقت گوشی و تلویزیون بچه‌ها را مهربان و منصفانه مدیریت کنید؛ با پیام، تماس و «کجاست؟» همیشه در کنارشان باشید.
+    </p>
+    <div style="display:flex;gap:14px;margin-top:30px;flex-wrap:wrap">
+      <span class="chip" style="font-size:21px;padding:10px 22px;background:rgba(255,255,255,.14)">⏱ وقت روزانه</span>
+      <span class="chip" style="font-size:21px;padding:10px 22px;background:rgba(255,255,255,.14)">🌙 ساعت خواب</span>
+      <span class="chip" style="font-size:21px;padding:10px 22px;background:rgba(255,255,255,.14)">📞 تماس داخل برنامه</span>
+      <span class="chip" style="font-size:21px;padding:10px 22px;background:rgba(255,255,255,.14)">📺 تلویزیون</span>
+    </div>
+  </div>
+
+  <!-- two phones -->
+  <div style="position:absolute;top:470px;left:0;right:0;display:flex;justify-content:center;gap:70px;align-items:flex-start;transform:scale(1.18);transform-origin:top center">
+    <!-- parent home -->
+    <div style="text-align:center">
+      <div class="phone" style="transform:rotate(-4deg)"><div class="notch"></div><div class="scr pscr" id="parentHome1"></div></div>
+    </div>
+    <!-- kid home -->
+    <div style="text-align:center;margin-top:70px">
+      <div class="phone" style="transform:rotate(4deg)"><div class="notch"></div><div class="scr" id="kidHome1"></div></div>
+    </div>
+  </div>
+  <div style="position:absolute;bottom:760px;right:120px;left:120px;display:flex;justify-content:space-between;font-weight:800;font-size:24px;color:#D9D2FF;pointer-events:none">
+  </div>
+</section>
+
+<!-- ============ 2. PARENT APP ============ -->
+<section class="page" id="p2" style="background:var(--ground)">
+  <div class="pad" style="padding-bottom:0">
+    <div class="kicker" style="color:var(--indigo)">برنامه‌ی والدین</div>
+    <h2 style="margin-top:6px">کودک‌بان؛ همه‌چیز در دست شما</h2>
+    <p class="lead" style="color:var(--sub);margin-top:8px;font-size:25px">وقت امروز، قفل، اینترنت و گزارش مصرف هر بچه، در یک صفحه.</p>
+  </div>
+  <div style="display:flex;gap:44px;padding:36px 72px 0;align-items:flex-start">
+    <div class="phone"><div class="notch"></div><div class="scr pscr" id="parentChild"></div></div>
+    <div style="flex:1;display:flex;flex-direction:column;gap:30px;padding-top:10px">
+      <div class="feat"><div class="ic" style="background:var(--violetS)"><svg viewBox="0 0 24 24" fill="none" stroke="#6C5CE0" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></div>
+        <div><b>وقت روزانه</b><p>سقف وقت روزانه؛ با یک لمس ۱۵ یا ۳۰ دقیقه یا یک ساعت اضافه یا کم کنید.</p></div></div>
+      <div class="feat"><div class="ic" style="background:var(--orangeS)"><svg viewBox="0 0 24 24" fill="none" stroke="#E07B2E" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+        <div><b>قفل فوری و قفل کامل</b><p>قفل کامل فقط صفحه‌ی ابرک را نشان می‌دهد؛ تماس با شما و تماس اضطراری همیشه باز است.</p></div></div>
+      <div class="feat"><div class="ic" style="background:var(--greenS)"><svg viewBox="0 0 24 24" fill="none" stroke="#12A37F" stroke-width="2.2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1" fill="#12A37F"/></svg></div>
+        <div><b>قطع اینترنت</b><p>اینترنت گوشی یا تلویزیون را هر وقت خواستید ببندید.</p></div></div>
+      <div class="feat"><div class="ic" style="background:#E7EBFF"><svg viewBox="0 0 24 24" fill="none" stroke="#3B4CCA" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></div>
+        <div><b>قوانین برنامه‌ها</b><p>هر برنامه: همیشه مجاز (مثل درسی)، با سقف، یا ممنوع. برنامه‌ی تازه فقط با تأیید شما باز می‌شود و VPN بسته است.</p></div></div>
+      <div class="feat"><div class="ic" style="background:#E3E7F7"><svg viewBox="0 0 24 24" fill="none" stroke="#1E2A78" stroke-width="2.2" stroke-linecap="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></div>
+        <div><b>ساعت خواب و درس</b><p>بازه‌های زمانی که گوشی خودش می‌خوابد و فقط تلفن و برنامه‌های مجاز باز می‌ماند.</p></div></div>
+      <div class="feat"><div class="ic" style="background:#FFE3EC"><svg viewBox="0 0 24 24" fill="none" stroke="#FF5C8A" stroke-width="2.2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/></svg></div>
+        <div><b>گزارش مصرف</b><p>هر برنامه چقدر استفاده شده، با نام فارسی و خوانا؛ امروز و هفته‌ی گذشته.</p></div></div>
+    </div>
+  </div>
+  <div style="position:absolute;bottom:90px;right:72px;left:72px;background:#fff;border-radius:28px;padding:24px 30px;display:flex;gap:22px;align-items:center">
+    <div class="ic" style="width:58px;height:58px;border-radius:18px;background:var(--lav);display:grid;place-items:center;flex:none"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6C5CE0" stroke-width="2.2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M15 14.5a5 5 0 0 1 6.5 4.5"/></svg></div>
+    <p style="font-size:21px;line-height:1.6;color:var(--sub);font-weight:500"><b style="color:var(--ink);font-weight:800">چند والد، یک خانواده:</b> مامان و بابا هر دو کودک‌بان دارند و همه‌چیز را هم‌زمان می‌بینند؛ حذف والد یا گوشی فقط با مدیر خانواده است.</p>
+  </div>
+  <div class="pnum">۲</div><div class="brandline">کودک‌بان + ابرک</div>
+</section>
+
+<!-- ============ 3. KID APP STATES ============ -->
+<section class="page" id="p3" style="background:#120F33;color:#fff">
+  <div class="pad" style="padding-bottom:0">
+    <div class="kicker" style="color:#B6F36A">برنامه‌ی کودک</div>
+    <h2 style="margin-top:6px">ابرک؛ مهربان، نه سخت‌گیر</h2>
+    <p class="lead" style="color:#C9C3F2;margin-top:8px;font-size:25px">به‌جای صفحه‌ی خشک «ممنوع»، ابرک با زبان خودِ بچه توضیح می‌دهد چرا و چه کار می‌شود کرد.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:44px 30px 0;justify-items:center">
+    <div><div class="phone" style="width:244px;height:540px;border-radius:40px;padding:9px"><div class="scr" style="border-radius:32px" id="kidHome2"></div></div><div class="label" style="color:#fff">صفحه‌ی ابرک<small>وقت مانده و پیام‌ها</small></div></div>
+    <div><div class="phone" style="width:244px;height:540px;border-radius:40px;padding:9px"><div class="scr" style="border-radius:32px" id="kidTimeUp"></div></div><div class="label" style="color:#fff">وقت تمام شد<small>روز، با رنگ‌های شاد</small></div></div>
+    <div><div class="phone" style="width:244px;height:540px;border-radius:40px;padding:9px"><div class="scr" style="border-radius:32px" id="kidNight"></div></div><div class="label" style="color:#fff">وقت خواب<small>آسمان شب و ماه</small></div></div>
+    <div><div class="phone" style="width:244px;height:540px;border-radius:40px;padding:9px"><div class="scr" style="border-radius:32px" id="kidFull"></div></div><div class="label" style="color:#fff">قفل کامل<small>فقط تماس با والدین</small></div></div>
+  </div>
+  <div style="position:absolute;top:1010px;right:72px;left:72px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px">
+    <div style="background:rgba(255,255,255,.07);border-radius:24px;padding:22px"><b style="font-size:23px;font-weight:800;color:#B6F36A">⏳ درخواست وقت</b><p style="font-size:18px;line-height:1.6;color:#C9C3F2;margin-top:6px">بچه با دلیل وقت بیشتر می‌خواهد؛ شما با یک لمس تأیید یا رد می‌کنید. بعد از رد، تا فردا دوباره نمی‌شود.</p></div>
+    <div style="background:rgba(255,255,255,.07);border-radius:24px;padding:22px"><b style="font-size:23px;font-weight:800;color:#3DE0FF">🛡 دورزدنی نیست</b><p style="font-size:18px;line-height:1.6;color:#C9C3F2;margin-top:6px">ابرک مدیر دستگاه است: نه پاک می‌شود، نه متوقف، نه با تغییر ساعت گوشی گول می‌خورد.</p></div>
+    <div style="background:rgba(255,255,255,.07);border-radius:24px;padding:22px"><b style="font-size:23px;font-weight:800;color:#FF6FB5">🆘 همیشه در دسترس</b><p style="font-size:18px;line-height:1.6;color:#C9C3F2;margin-top:6px">حتی در قفل کامل، تماس با بابا و مامان و تماس اضطراری باز است.</p></div>
+  </div>
+  <div class="pnum">۳</div><div class="brandline">کودک‌بان + ابرک</div>
+</section>
+
+<!-- ============ 4. CONNECT ============ -->
+<section class="page" id="p4" style="background:linear-gradient(180deg,#F4F2FF 0%,#FFF4EA 100%)">
+  <div class="pad" style="padding-bottom:0">
+    <div class="kicker" style="color:var(--candy)">در ارتباط بمانید</div>
+    <h2 style="margin-top:6px">پیام، عکس، تماس و «کجاست؟»</h2>
+    <p class="lead" style="color:var(--sub);margin-top:8px;font-size:25px">همه داخل برنامه و از طریق سرور خودتان؛ بدون پیام‌رسان خارجی.</p>
+  </div>
+  <div style="display:flex;justify-content:center;gap:34px;padding:38px 40px 0;align-items:flex-start">
+    <div style="text-align:center"><div class="phone" style="width:300px;height:628px"><div class="notch"></div><div class="scr pscr" id="chat"></div></div><div class="label">پیام‌رسان<small>متن، عکس از گالری و دوربین</small></div></div>
+    <div style="text-align:center;margin-top:50px"><div class="phone" style="width:300px;height:628px"><div class="notch"></div><div class="scr" id="call"></div></div><div class="label">تماس صوتی<small>والد ↔ کودک، والد ↔ والد</small></div></div>
+    <div style="text-align:center"><div class="phone" style="width:300px;height:628px"><div class="notch"></div><div class="scr pscr" id="where"></div></div><div class="label">کجاست؟<small>مکان لحظه‌ای، فقط وقتی شما بخواهید</small></div></div>
+  </div>
+  <div style="position:absolute;bottom:92px;right:72px;left:72px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px">
+    <div style="background:#fff;border-radius:24px;padding:22px"><b style="font-size:22px;font-weight:800">📞 حتی در قفل</b><p style="font-size:18px;line-height:1.6;color:var(--sub);margin-top:6px">بچه همیشه می‌تواند به بابا یا مامان زنگ بزند؛ خودش انتخاب می‌کند به کدام.</p></div>
+    <div style="background:#fff;border-radius:24px;padding:22px"><b style="font-size:22px;font-weight:800">🖼 عکس در گالری</b><p style="font-size:18px;line-height:1.6;color:var(--sub);margin-top:6px">عکس‌های پیام‌رسان با یک لمس در گالری ذخیره می‌شوند.</p></div>
+    <div style="background:#fff;border-radius:24px;padding:22px"><b style="font-size:22px;font-weight:800">👨‍👩‍👧 والدین با هم</b><p style="font-size:18px;line-height:1.6;color:var(--sub);margin-top:6px">مامان و بابا هم داخل کودک‌بان به هم زنگ می‌زنند.</p></div>
+  </div>
+  <div class="pnum">۴</div><div class="brandline">کودک‌بان + ابرک</div>
+</section>
+
+<!-- ============ 5. TV + TRUST ============ -->
+<section class="page" id="p5" style="background:var(--ground)">
+  <div class="pad" style="padding-bottom:0">
+    <div class="kicker" style="color:var(--indigo)">تلویزیون هوشمند</div>
+    <h2 style="margin-top:6px">تلویزیون هم، با همان قوانین</h2>
+    <p class="lead" style="color:var(--sub);margin-top:8px;font-size:25px">ابرک روی اندروید تی‌وی و گوگل تی‌وی؛ وقت روزانه، برنامه‌ها و قفل کامل، حتی آنتن و HDMI.</p>
+  </div>
+  <!-- TV -->
+  <div style="margin:34px auto 0;width:860px">
+    <div style="background:#0c0f1a;border-radius:22px;padding:14px;box-shadow:0 30px 70px rgba(20,27,45,.25)">
+      <div id="tv" style="height:440px;border-radius:12px;overflow:hidden;position:relative"></div>
+    </div>
+    <div style="width:180px;height:16px;background:#0c0f1a;margin:0 auto;border-radius:0 0 10px 10px"></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:34px 72px 0">
+    <div class="card" style="margin:0;border-radius:26px;padding:24px">
+      <div class="row" style="gap:16px"><div class="ic" style="width:56px;height:56px;border-radius:18px;background:var(--ink);display:grid;place-items:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8"/></svg></div>
+      <b style="font-size:25px;font-weight:800">تماشای والدین</b></div>
+      <p style="font-size:19px;line-height:1.65;color:var(--sub);margin-top:10px">شب‌ها که خودتان پای تلویزیون نشسته‌اید، با یک لمس محدودیت‌ها برداشته می‌شود و این زمان از وقت بچه کم نمی‌شود.</p>
+    </div>
+    <div class="card" style="margin:0;border-radius:26px;padding:24px">
+      <div class="row" style="gap:16px"><div class="ic" style="width:56px;height:56px;border-radius:18px;background:var(--greenS);display:grid;place-items:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#12A37F" stroke-width="2.2" stroke-linecap="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+      <b style="font-size:25px;font-weight:800">اطلاعات پیش خودتان</b></div>
+      <p style="font-size:19px;line-height:1.65;color:var(--sub);margin-top:10px">سرور روی روتر یا سرور شخصی خودتان اجرا می‌شود؛ پیام‌ها، عکس‌ها و مکان بچه‌ها جای دیگری نمی‌روند.</p>
+    </div>
+    <div class="card" style="margin:0;border-radius:26px;padding:24px">
+      <div class="row" style="gap:16px"><div class="ic" style="width:56px;height:56px;border-radius:18px;background:var(--violetS);display:grid;place-items:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6C5CE0" stroke-width="2.2" stroke-linecap="round"><path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5"/></svg></div>
+      <b style="font-size:25px;font-weight:800">نصب آسان</b></div>
+      <p style="font-size:19px;line-height:1.65;color:var(--sub);margin-top:10px">گوشی بچه را با کابل به گوشی خودتان بزنید، یا آی‌پی تلویزیون را بدهید؛ کودک‌بان بقیه را انجام می‌دهد.</p>
+    </div>
+    <div class="card" style="margin:0;border-radius:26px;padding:24px">
+      <div class="row" style="gap:16px"><div class="ic" style="width:56px;height:56px;border-radius:18px;background:var(--orangeS);display:grid;place-items:center"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E07B2E" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></div>
+      <b style="font-size:25px;font-weight:800">به‌روزرسانی امضاشده</b></div>
+      <p style="font-size:19px;line-height:1.65;color:var(--sub);margin-top:10px">ابرک و سرور را از داخل کودک‌بان به‌روز کنید؛ هر نسخه امضا و بررسی می‌شود.</p>
+    </div>
+  </div>
+  <div class="pnum">۵</div><div class="brandline">کودک‌بان + ابرک</div>
+</section>
+
+<script>
+const fa = s => String(s).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+function ring(size, stroke, frac, color, track, inner){
+  const r=(size-stroke)/2, c=2*Math.PI*r;
+  return `<div class="ring" style="width:${size}px;height:${size}px">
+   <svg width="${size}" height="${size}"><circle cx="${size/2}" cy="${size/2}" r="${r}" fill="${'none'}" stroke="${track}" stroke-width="${stroke}"/>
+   <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round"
+     stroke-dasharray="${c*frac} ${c}" transform="rotate(-90 ${size/2} ${size/2})"/></svg>
+   <div class="in">${inner}</div></div>`;
+}
+const status = (c='#141B2D') => `<div class="status" style="color:${c}"><span>${fa('۱۸:۴۵')}</span><span>▮▮▮ ●</span></div>`;
+const ico = {
+ lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+ wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/></svg>',
+ shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg>',
+ chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+ phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+};
+
+// ---------- parent home ----------
+document.getElementById('parentHome1').innerHTML = status() + `
+ <div class="ptop"><b>بچه‌ها</b><span class="chip" style="background:var(--greenS);color:var(--greenT)">${fa(2)} آنلاین</span></div>
+ <div class="card" style="background:linear-gradient(135deg,#5262DA,#6C5CE0);color:#fff">
+   <div class="row"><div class="avatar" style="background:rgba(255,255,255,.22)">آ</div>
+   <div style="flex:1"><b style="font-size:17px">آرش</b><div style="font-size:12px;opacity:.85">${fa('۱ ساعت و ۱۰ دقیقه')} از ${fa('۲ ساعت')} مانده</div></div>
+   <span class="chip" style="background:rgba(255,255,255,.2)">آنلاین</span></div>
+   <div class="bar" style="margin-top:12px;background:rgba(255,255,255,.25)"><i style="width:58%;background:#B6F36A"></i></div>
+   <div style="font-size:11.5px;opacity:.9;margin-top:8px">الان: آپارات کودک</div>
+ </div>
+ <div class="card">
+   <div class="row"><div class="avatar" style="background:#FF5C8A">س</div>
+   <div style="flex:1"><b style="font-size:16px">سارا</b><div style="font-size:12px;color:var(--sub)">${fa(40)} دقیقه از ${fa('۱ ساعت و ۳۰ دقیقه')} مانده</div></div>
+   <span class="chip" style="background:var(--orangeS);color:var(--orangeT)">${fa(1)} درخواست</span></div>
+   <div class="bar" style="margin-top:12px"><i style="width:44%;background:#FF5C8A"></i></div>
+ </div>
+ <div class="card" style="background:#FFF1C9">
+   <div style="font-size:13px;font-weight:800;color:#8A5A00">سارا ${fa(30)} دقیقه وقت بیشتر خواسته</div>
+   <div style="font-size:12px;color:#8A5A00;margin-top:3px">«مشق ریاضی رو تموم کنم»</div>
+   <div class="btnrow"><span class="main" style="background:#12A37F">تأیید ${fa(30)} دقیقه</span><span style="color:#8A4416">نه</span></div>
+ </div>
+ <div class="card">
+   <div class="row"><div class="avatar" style="background:#141B2D;font-size:14px">${'📺'}</div>
+   <div style="flex:1"><b style="font-size:16px">تلویزیون</b><div style="font-size:12px;color:var(--sub)">الان: فیلیمو</div></div>
+   <span class="chip" style="background:var(--greenS);color:var(--greenT)">آنلاین</span></div>
+ </div>
+ <div class="tabbar"><span class="on">● خانه</span><span>گزارش</span><span>پیام‌ها</span><span>بیشتر</span></div>`;
+
+// ---------- parent child page ----------
+document.getElementById('parentChild').innerHTML = status() + `
+ <div class="ptop"><span style="font-size:20px">→</span><b>آرش</b><span class="chip" style="background:var(--greenS);color:var(--greenT)">آنلاین</span></div>
+ <div class="card" style="background:#ECEBFB;border-radius:26px;display:flex;flex-direction:column;align-items:center;padding:16px 12px">
+   ${ring(170,14,0.58,'#6C5CE0','#D9D5FA',`<div style="font-size:11px;color:#5B6478">مانده امروز</div><div style="font-size:34px;font-weight:900;color:#3B2FA8;line-height:1.2">${fa('1:10')}</div><div style="font-size:11px;color:#5B6478">از ${fa(2)} ساعت</div>`)}
+   <div class="btnrow" style="width:100%"><span style="flex:.6">−</span><span>+${fa(15)}</span><span>+${fa(30)}</span><span class="main" style="background:#6C5CE0">+${fa(1)} ساعت</span></div>
+ </div>
+ <div class="tiles"><div class="tile">${ico.lock}قفل فوری</div><div class="tile">${ico.wifi}قطع نت</div><div class="tile">${ico.shield}قفل کامل</div><div class="tile">${ico.chat}پیام‌ها</div></div>
+ <div class="card">
+   <div class="row" style="justify-content:space-between"><b style="font-size:15px">مصرف امروز</b><span style="color:var(--indigo);font-size:12px">قوانین اپ‌ها</span></div>
+   ${[['آپارات کودک',28,100],['شاد',18,64],['کلش رویال',4,15]].map(([n,m,w])=>`
+   <div style="margin-top:10px"><div class="row" style="justify-content:space-between;font-size:12.5px"><b>${n}</b><span style="color:var(--sub)">${fa(m)} دقیقه</span></div>
+   <div class="bar" style="margin-top:5px;height:7px"><i style="width:${w}%"></i></div></div>`).join('')}
+ </div>`;
+
+// ---------- kid home (aurora) ----------
+function kidHome(id, small){
+  const s = small ? 0.74 : 1;
+  document.getElementById(id).innerHTML = `
+  <div style="height:100%;background:linear-gradient(170deg,#1F1A5C 0%,#4B2296 55%,#B0306E 100%);color:#fff;position:relative;text-align:center;font-size:${14*s}px">
+   ${status('#fff')}
+   <div style="font-weight:800;font-size:${20*s}px;margin-top:${10*s}px">سلام آرش 👋</div>
+   <div style="color:#D9D2FF;font-size:${12*s}px;margin-top:2px">امروز هنوز وقت داری</div>
+   <div style="display:flex;justify-content:center;margin-top:${18*s}px">
+    ${ring(190*s,15*s,0.58,'#3DE0FF','rgba(255,255,255,.14)',`<div style="font-size:${11*s}px;color:#D9D2FF">وقت مانده</div><div style="font-size:${38*s}px;font-weight:900;line-height:1.15">${fa('1:10')}</div><div style="font-size:${11*s}px;color:#D9D2FF">از ${fa(2)} ساعت</div>`)}
+   </div>
+   <div style="display:flex;gap:${8*s}px;justify-content:center;margin-top:${20*s}px">
+    <span style="background:#B6F36A;color:#1F1A5C;border-radius:${14*s}px;padding:${8*s}px ${12*s}px;font-weight:800;font-size:${12*s}px">⏳ وقت بیشتر</span>
+    <span style="background:rgba(255,255,255,.15);border-radius:${14*s}px;padding:${8*s}px ${12*s}px;font-weight:800;font-size:${12*s}px">💬 پیام‌ها <b style="background:#FF6FB5;border-radius:9px;padding:0 6px">${fa(2)}</b></span>
+   </div>
+   <div style="position:absolute;bottom:${18*s}px;left:${14*s}px;right:${14*s}px;background:rgba(255,255,255,.1);border-radius:${18*s}px;padding:${10*s}px">
+    <div style="font-size:${11*s}px;color:#D9D2FF;margin-bottom:${6*s}px">تماس با</div>
+    <div style="display:flex;gap:${6*s}px"><span style="flex:1;background:#3DE0FF;color:#1F1A5C;border-radius:${12*s}px;padding:${7*s}px 0;font-weight:800;font-size:${12*s}px">📞 مامان</span><span style="flex:1;background:#3DE0FF;color:#1F1A5C;border-radius:${12*s}px;padding:${7*s}px 0;font-weight:800;font-size:${12*s}px">📞 بابا</span></div>
+   </div>
+  </div>`;
+}
+kidHome('kidHome1', false);
+kidHome('kidHome2', true);
+
+// ---------- kid time up (sunny) ----------
+document.getElementById('kidTimeUp').innerHTML = `
+ <div style="height:100%;background:linear-gradient(180deg,#6EA8FF 0%,#A99BFF 55%,#FFC6E0 100%);color:#1E2A78;position:relative;text-align:center">
+  ${status('#1E2A78')}
+  <svg width="218" height="170" viewBox="0 0 218 170" style="margin-top:8px">
+   <circle cx="150" cy="62" r="34" fill="#FFD58A"/><circle cx="150" cy="62" r="46" fill="#FFD58A" opacity=".25"/>
+   <g fill="#F4F1FF"><ellipse cx="78" cy="110" rx="46" ry="20"/><ellipse cx="104" cy="98" rx="30" ry="22"/><ellipse cx="58" cy="102" rx="22" ry="16"/></g>
+   <g fill="#1E2A78"><circle cx="86" cy="104" r="3"/><circle cx="104" cy="104" r="3"/></g><path d="M89 113q6 5 12 0" stroke="#1E2A78" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+   <g fill="#FFB8C6" opacity=".9"><circle cx="78" cy="111" r="4"/><circle cx="112" cy="111" r="4"/></g>
+  </svg>
+  <div style="font-weight:900;font-size:24px">امروز کافیه!</div>
+  <div style="font-size:12px;line-height:1.75;color:#4E559A;margin:8px 18px 0">آرش، وقت بازی امروز تموم شد. فردا دوباره کلی وقت داری! اگه کار مهمی داری، از بابا و مامان وقت بخواه.</div>
+  <div style="margin:16px 18px 0;background:#FFC93C;border-radius:16px;padding:10px;font-weight:800;font-size:13px">از بابا و مامان وقت بخواه</div>
+  <div style="display:flex;gap:6px;margin:8px 18px 0"><span style="flex:1;background:rgba(255,255,255,.55);border-radius:14px;padding:8px 0;font-weight:800;font-size:12px">پیام‌ها</span><span style="flex:1;background:rgba(255,255,255,.55);border-radius:14px;padding:8px 0;font-weight:800;font-size:12px">تلفن</span></div>
+ </div>`;
+
+// ---------- kid night ----------
+document.getElementById('kidNight').innerHTML = `
+ <div style="height:100%;background:linear-gradient(180deg,#0F1324 0%,#1B2559 100%);color:#fff;position:relative;text-align:center">
+  ${status('#fff')}
+  <svg width="218" height="190" viewBox="0 0 218 190" style="margin-top:4px">
+   <g fill="#fff">${[[30,30],[180,24],[60,90],[200,110],[120,20],[16,140],[90,60]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.8" opacity=".8"/>`).join('')}</g>
+   <circle cx="112" cy="92" r="44" fill="#FFE2A3"/><circle cx="132" cy="80" r="40" fill="#141B3A"/>
+   <path d="M0 170q55-30 110-8t108-12v40H0z" fill="#232F6B"/>
+  </svg>
+  <div style="font-weight:900;font-size:24px">وقت خوابه!</div>
+  <div style="font-size:12px;line-height:1.75;color:#A6AEC6;margin:8px 18px 0">گوشی هم خوابیده. فردا صبح دوباره همدیگه رو می‌بینیم.</div>
+  <div style="margin:14px auto 0;display:inline-block;background:#2A3678;border-radius:14px;padding:7px 14px;font-size:12px;color:#FFE2A3;font-weight:700">🌙 ${fa('21:30')} تا ${fa('07:00')}</div>
+  <div style="display:flex;gap:6px;margin:18px 18px 0"><span style="flex:1;background:#2A3678;border-radius:14px;padding:9px 0;font-weight:800;font-size:12px">پیام‌ها</span><span style="flex:1;background:#2A3678;border-radius:14px;padding:9px 0;font-weight:800;font-size:12px">تلفن</span></div>
+ </div>`;
+
+// ---------- kid full lock ----------
+document.getElementById('kidFull').innerHTML = `
+ <div style="height:100%;background:linear-gradient(180deg,#141B2D 0%,#2A2160 100%);color:#fff;position:relative;text-align:center">
+  ${status('#fff')}
+  <div style="width:84px;height:84px;border-radius:28px;background:rgba(255,255,255,.08);display:grid;place-items:center;margin:30px auto 0;color:#B9AEFF"><div style="width:40px;height:40px">${ico.lock}</div></div>
+  <div style="font-weight:900;font-size:22px;margin-top:16px">گوشی فعلاً قفله</div>
+  <div style="font-size:12px;line-height:1.75;color:#A6AEC6;margin:8px 18px 0">بابا یا مامان گوشی رو موقتاً قفل کرده‌اند.</div>
+  <div style="margin:22px 16px 0;text-align:right;font-size:11px;color:#A6AEC6">تماس داخل برنامه</div>
+  <div style="display:flex;gap:6px;margin:6px 16px 0"><span style="flex:1;background:#3DDBA8;color:#0F1324;border-radius:14px;padding:9px 0;font-weight:800;font-size:12px">📞 مامان</span><span style="flex:1;background:#3DDBA8;color:#0F1324;border-radius:14px;padding:9px 0;font-weight:800;font-size:12px">📞 بابا</span></div>
+  <div style="margin:10px 16px 0;text-align:right;font-size:11px;color:#A6AEC6">تماس تلفنی</div>
+  <div style="display:flex;gap:6px;margin:6px 16px 0"><span style="flex:1;background:rgba(255,255,255,.1);border-radius:14px;padding:9px 0;font-weight:800;font-size:12px">مامان</span><span style="flex:1;background:rgba(255,255,255,.1);border-radius:14px;padding:9px 0;font-weight:800;font-size:12px">بابا</span></div>
+  <div style="margin:14px 16px 0;background:#FF5C8A;border-radius:14px;padding:9px 0;font-weight:800;font-size:12px">اضطراری</div>
+ </div>`;
+
+// ---------- chat ----------
+const bubble = (me, html) => `<div style="display:flex;justify-content:${me?'flex-start':'flex-end'};margin:6px 14px"><div style="max-width:76%;background:${me?'#3B4CCA':'#fff'};color:${me?'#fff':'#141B2D'};border-radius:18px;${me?'border-bottom-left-radius:6px':'border-bottom-right-radius:6px'};padding:9px 12px;font-size:13px;line-height:1.6">${html}</div></div>`;
+document.getElementById('chat').innerHTML = status() + `
+ <div class="ptop" style="background:#fff;padding:8px 16px 12px"><span>→</span><div class="row" style="gap:8px"><div class="avatar" style="width:34px;height:34px;font-size:15px;background:#6C5CE0">آ</div><b style="font-size:16px">آرش</b></div><span style="color:#3B4CCA;width:20px;display:inline-block">${ico.phone}</span></div>
+ <div style="height:12px"></div>
+ ${bubble(false,'مامان ببین چی ساختم! 😍')}
+ <div style="display:flex;justify-content:flex-end;margin:6px 14px"><div style="width:170px;height:150px;border-radius:18px;border-bottom-right-radius:6px;overflow:hidden;background:linear-gradient(160deg,#FFD58A,#FF9E7A)">
+   <svg width="170" height="150" viewBox="0 0 170 150"><rect x="0" y="105" width="170" height="45" fill="#C8783E"/><g fill="#3DDBA8"><rect x="40" y="55" width="30" height="50" rx="4"/><rect x="72" y="35" width="30" height="70" rx="4" fill="#6C5CE0"/><rect x="104" y="65" width="26" height="40" rx="4" fill="#FF5C8A"/></g><circle cx="138" cy="30" r="14" fill="#FFF4EA"/></svg>
+ </div></div>
+ ${bubble(true,'وای چه قشنگ! آفرین پسرم 👏')}
+ ${bubble(false,'میشه نیم ساعت دیگه بازی کنم؟')}
+ ${bubble(true,'مشقاتو که تموم کردی، آره 🙂')}
+ <div style="position:absolute;bottom:14px;left:12px;right:12px;background:#fff;border-radius:22px;padding:10px 14px;display:flex;align-items:center;gap:10px;color:#9AA1B5;font-size:13px">
+  <span style="width:20px;color:#5B6478">📷</span><span style="width:20px">🖼</span><span style="flex:1">پیام…</span><span style="background:#3B4CCA;color:#fff;border-radius:50%;width:30px;height:30px;display:grid;place-items:center">↑</span></div>`;
+
+// ---------- call ----------
+document.getElementById('call').innerHTML = `
+ <div style="height:100%;background:linear-gradient(180deg,#1F1A5C 0%,#3B2B8F 60%,#5B2C8A 100%);color:#fff;text-align:center;position:relative">
+  ${status('#fff')}
+  <div style="margin-top:70px;display:grid;place-items:center">
+   <div style="width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.07);display:grid;place-items:center">
+    <div style="width:116px;height:116px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center">
+     <div class="avatar" style="width:86px;height:86px;font-size:38px;background:#FF5C8A">م</div></div></div>
+  </div>
+  <div style="font-weight:900;font-size:26px;margin-top:20px">مامان</div>
+  <div style="color:#D9D2FF;font-size:14px;margin-top:4px">${fa('02:47')}</div>
+  <div style="position:absolute;bottom:56px;left:0;right:0;display:flex;justify-content:center;gap:22px">
+   <span style="width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center;font-size:20px">🔇</span>
+   <span style="width:58px;height:58px;border-radius:50%;background:#E5484D;display:grid;place-items:center;transform:rotate(135deg)"><span style="width:26px;height:26px;color:#fff">${ico.phone}</span></span>
+   <span style="width:58px;height:58px;border-radius:50%;background:#fff;color:#1F1A5C;display:grid;place-items:center;font-size:20px">🔊</span>
+  </div>
+ </div>`;
+
+// ---------- where ----------
+document.getElementById('where').innerHTML = status() + `
+ <div class="ptop"><span>→</span><b>سارا</b><span class="chip" style="background:var(--greenS);color:var(--greenT)">آنلاین</span></div>
+ <div class="card" style="padding:0;overflow:hidden">
+  <svg width="100%" height="300" viewBox="0 0 276 300" preserveAspectRatio="xMidYMid slice">
+   <rect width="276" height="300" fill="#E8EEF3"/>
+   <g fill="#D6E9D9"><rect x="14" y="20" width="90" height="70" rx="8"/><rect x="180" y="190" width="80" height="90" rx="8"/></g>
+   <g stroke="#fff" stroke-width="14" fill="none" stroke-linecap="round"><path d="M-10 120H290M130 -10V310M-10 230Q120 210 290 260"/></g>
+   <g stroke="#F6D58E" stroke-width="7" fill="none"><path d="M-10 120H290"/></g>
+   <g fill="#DCE3EB"><rect x="150" y="20" width="50" height="40" rx="6"/><rect x="210" y="40" width="50" height="60" rx="6"/><rect x="20" y="140" width="80" height="60" rx="6"/><rect x="150" y="140" width="50" height="45" rx="6"/></g>
+   <circle cx="168" cy="160" r="44" fill="#3B4CCA" opacity=".12"/>
+   <path d="M168 128c-14 0-24 10-24 23 0 17 24 37 24 37s24-20 24-37c0-13-10-23-24-23z" fill="#3B4CCA"/><circle cx="168" cy="151" r="9" fill="#fff"/>
+  </svg>
+  <div style="padding:12px 14px"><b style="font-size:15px">کجاست؟</b><div style="font-size:12px;color:var(--sub);margin-top:3px">نزدیک مدرسه · دقت ${fa(15)} متر · همین الان</div>
+   <div class="btnrow"><span class="main" style="background:#3B4CCA">به‌روزرسانی مکان</span><span>نقشه</span></div></div>
+ </div>
+ <div class="tiles"><div class="tile">${ico.lock}قفل فوری</div><div class="tile">${ico.wifi}قطع نت</div><div class="tile">${ico.shield}قفل کامل</div><div class="tile">${ico.chat}پیام‌ها</div></div>`;
+
+// ---------- TV ----------
+document.getElementById('tv').innerHTML = `
+ <div style="height:100%;background:linear-gradient(160deg,#1F1A5C 0%,#4B2296 55%,#B0306E 100%);color:#fff;display:flex;align-items:center;gap:50px;padding:0 70px">
+  <div>${ring(250,18,0.12,'#FFB347','rgba(255,255,255,.14)',`<div style="font-size:15px;color:#D9D2FF">وقت مانده</div><div style="font-size:52px;font-weight:900;line-height:1.15">${fa('0:12')}</div><div style="font-size:15px;color:#D9D2FF">از ${fa(2)} ساعت</div>`)}</div>
+  <div style="flex:1">
+   <div style="font-size:16px;color:#D9D2FF;font-weight:700">📺 تلویزیون خانه</div>
+   <div style="font-size:40px;font-weight:900;margin-top:8px">${fa(12)} دقیقه دیگه وقت داری</div>
+   <div style="font-size:18px;line-height:1.7;color:#ECE8FF;margin-top:10px">وقتی تموم بشه، تلویزیون استراحت می‌کنه. اگه فیلمت نصفه موند، از بابا و مامان وقت بخواه.</div>
+   <div style="display:flex;gap:12px;margin-top:22px">
+    <span style="background:#B6F36A;color:#1F1A5C;border-radius:16px;padding:12px 22px;font-weight:800;font-size:17px;box-shadow:0 0 0 4px rgba(182,243,106,.35)">⏳ وقت بیشتر</span>
+    
+   </div>
+  </div>
+ </div>`;
+</script>
+</body>
+</html>
