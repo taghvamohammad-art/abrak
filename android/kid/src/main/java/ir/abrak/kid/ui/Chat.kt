@@ -56,7 +56,10 @@ import ir.abrak.core.Fa
 import ir.abrak.core.Photos
 import ir.abrak.kid.KidApp
 import ir.abrak.kid.R
+import ir.abrak.ui.ChatComposer
 import ir.abrak.ui.ChatPhoto
+import ir.abrak.ui.ChatVoice
+import ir.abrak.ui.ComposerColors
 import ir.abrak.ui.Palette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -185,7 +188,7 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                 )
             }
-            items(messages, key = { it.id }) { m -> Bubble(m, bubbleMine, onMine, bubbleTheirs) { app.photo(m.photo) } }
+            items(messages, key = { it.id }) { m -> Bubble(m, bubbleMine, onMine, bubbleTheirs, { app.photo(m.photo) }, { app.voice(m.voice) }) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (q in QUICK) {
@@ -197,44 +200,53 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
             }
         }
         error?.let { Text(it, color = Palette.Peach, style = MaterialTheme.typography.bodyMedium) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(bubbleTheirs)
-                    .clickable(enabled = !sending) { camera = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_camera), "گرفتن عکس", Modifier.size(24.dp), tint = Color.White)
-            }
-            Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(bubbleTheirs)
-                    .clickable(enabled = !sending) {
-                        runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                            .onFailure { error = "الان نمی‌شه عکس انتخاب کرد" }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_photo), "فرستادن عکس", Modifier.size(24.dp), tint = Color.White)
-            }
-            OutlinedTextField(
-                text, { text = it.take(500) }, Modifier.weight(1f),
-                placeholder = { Text("پیام به بابا و مامان") }, maxLines = 3,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedContainerColor = if (light) Color.White else Color.Transparent,
-                    unfocusedContainerColor = if (light) Color.White else Color.Transparent,
-                ),
-            )
-            Text(
-                if (sending) "…" else "بفرست", color = onMine, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(bubbleMine)
-                    .clickable(enabled = !sending && text.isNotBlank()) { send(text) }.padding(horizontal = 16.dp, vertical = 15.dp),
-            )
+        val ctx = LocalContext.current
+        val recordMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            error = if (ok) "حالا دکمه‌ی میکروفون رو نگه دار و حرف بزن" else "برای پیام صوتی، اجازه‌ی میکروفون لازمه"
         }
+        ChatComposer(
+            text = text, onText = { text = it },
+            placeholder = "پیام به بابا و مامان",
+            busy = sending,
+            colors = ComposerColors(
+                field = if (light) Color.White else MaterialTheme.colorScheme.surface,
+                onField = MaterialTheme.colorScheme.onSurface,
+                hint = MaterialTheme.colorScheme.onSurfaceVariant,
+                icon = MaterialTheme.colorScheme.onSurfaceVariant,
+                button = bubbleMine, onButton = onMine,
+            ),
+            onSend = { send(text) },
+            onGallery = {
+                runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    .onFailure { error = "الان نمی‌شه عکس انتخاب کرد" }
+            },
+            onCamera = { camera = true },
+            onVoice = { bytes, ms ->
+                sending = true
+                error = null
+                scope.launch {
+                    try {
+                        app.sendVoice(bytes, ms)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: ir.abrak.core.ApiException) {
+                        error = if (e.code == 400) "پیام صوتی نرفت (شاید خیلی طولانیه)" else "پیام صوتی نرفت"
+                    } catch (e: Exception) {
+                        error = "اینترنت وصل نیست، پیام صوتی نرفت"
+                    } finally {
+                        sending = false
+                    }
+                }
+            },
+            micAllowed = { ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
+            askMic = { recordMic.launch(Manifest.permission.RECORD_AUDIO) },
+            onNote = { error = it },
+        )
     }
 }
 
 @Composable
-private fun Bubble(m: ChatMessage, mine: Color, onMine: Color, theirs: Color, fetch: suspend () -> ByteArray) {
+private fun Bubble(m: ChatMessage, mine: Color, onMine: Color, theirs: Color, fetch: suspend () -> ByteArray, fetchVoice: suspend () -> ByteArray) {
     val fromMe = m.from == "child"
     // Layout is right-to-left: Start is the right edge, where my messages go.
     Box(Modifier.fillMaxWidth(), contentAlignment = if (fromMe) Alignment.CenterStart else Alignment.CenterEnd) {
@@ -247,6 +259,7 @@ private fun Bubble(m: ChatMessage, mine: Color, onMine: Color, theirs: Color, fe
                 Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
             }
             if (m.photo.isNotEmpty()) ChatPhoto(m.photo, fetch, Modifier.padding(vertical = 4.dp))
+            if (m.voice.isNotEmpty()) ChatVoice(m.voice, m.voiceMs, fetchVoice, if (fromMe) onMine else Color.White, Modifier.padding(vertical = 4.dp))
             if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (fromMe) onMine else Color.White)
             val meta = listOfNotNull(clock(m.created), if (fromMe && m.read) "دیده شد" else null).joinToString(" · ")
             if (meta.isNotEmpty()) {

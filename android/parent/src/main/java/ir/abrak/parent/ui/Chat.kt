@@ -46,7 +46,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ir.abrak.core.ChatMessage
 import ir.abrak.core.Photos
 import ir.abrak.parent.R
+import ir.abrak.ui.ChatComposer
 import ir.abrak.ui.ChatPhoto
+import ir.abrak.ui.ChatVoice
+import ir.abrak.ui.ComposerColors
 import kotlinx.coroutines.launch
 import ir.abrak.parent.Format
 import ir.abrak.parent.Notifier
@@ -149,48 +152,48 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp),
                     )
                 }
-                items(m, key = { it.id }) { msg -> Bubble(msg) { app.call { it.photo(id, msg.photo) } } }
+                items(m, key = { it.id }) { msg ->
+                    Bubble(msg, { app.call { it.photo(id, msg.photo) } }, { app.call { it.voice(id, msg.voice) } })
+                }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Indigo.copy(alpha = 0.12f))
-                    .clickable(enabled = !actions.busy) { runCatching { shoot.launch(shotUri) } },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_camera), "گرفتن عکس", Modifier.size(24.dp), tint = Palette.Indigo)
-            }
-            Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Indigo.copy(alpha = 0.12f))
-                    .clickable(enabled = !actions.busy) {
-                        runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_photo), "فرستادن عکس", Modifier.size(24.dp), tint = Palette.Indigo)
-            }
-            OutlinedTextField(text, { text = it.take(500) }, Modifier.weight(1f), placeholder = { Text("پیام به ${name.ifBlank { "فرزند" }}") }, maxLines = 4)
-            Text(
-                if (actions.busy) "…" else "بفرست", color = Color.White, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.height(52.dp).clip(RoundedCornerShape(16.dp)).background(Palette.Ink)
-                    .clickable(enabled = !actions.busy && text.isNotBlank()) {
-                        val body = text.trim()
-                        actions.run {
-                            app.call { it.sendMessage(id, body) }
-                            text = ""
-                            load()
-                        }
-                    }.padding(horizontal = 16.dp, vertical = 15.dp),
-            )
+        val recordMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+            messenger.show(if (ok) "حالا دکمه‌ی میکروفون را نگه دارید و حرف بزنید" else "برای پیام صوتی، اجازه‌ی میکروفون لازم است")
         }
+        ChatComposer(
+            text = text, onText = { text = it },
+            placeholder = "پیام به ${name.ifBlank { "فرزند" }}",
+            busy = actions.busy,
+            colors = ComposerColors(
+                field = MaterialTheme.colorScheme.surface, onField = Palette.Ink, hint = Palette.Sub,
+                icon = Palette.Sub, button = Palette.Indigo, onButton = Color.White,
+            ),
+            onSend = {
+                val body = text.trim()
+                actions.run {
+                    app.call { it.sendMessage(id, body) }
+                    text = ""
+                    load()
+                }
+            },
+            onGallery = { runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
+            onCamera = { runCatching { shoot.launch(shotUri) } },
+            onVoice = { bytes, ms ->
+                actions.run {
+                    app.call { it.sendVoice(id, bytes, ms) }
+                    load()
+                }
+            },
+            micAllowed = { ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED },
+            askMic = { recordMic.launch(android.Manifest.permission.RECORD_AUDIO) },
+            onNote = { messenger.show(it) },
+            modifier = Modifier.background(Palette.Ground),
+        )
     }
 }
 
 @Composable
-private fun Bubble(m: ChatMessage, fetch: suspend () -> ByteArray) {
+private fun Bubble(m: ChatMessage, fetch: suspend () -> ByteArray, fetchVoice: suspend () -> ByteArray) {
     val mine = m.from == "parent"
     // Right-to-left layout: Start is the right edge, where my messages go.
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterStart else Alignment.CenterEnd) {
@@ -201,6 +204,7 @@ private fun Bubble(m: ChatMessage, fetch: suspend () -> ByteArray) {
         ) {
             if (mine && m.author.isNotBlank()) Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
             if (m.photo.isNotEmpty()) ChatPhoto(m.photo, fetch, Modifier.padding(vertical = 4.dp))
+            if (m.voice.isNotEmpty()) ChatVoice(m.voice, m.voiceMs, fetchVoice, if (mine) Color.White else Palette.Indigo, Modifier.padding(vertical = 4.dp))
             if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (mine) Color.White else Palette.Ink)
             val meta = listOfNotNull(Format.clock(m.created), if (mine && m.read) "دیده شد" else null).joinToString(" · ")
             if (meta.isNotEmpty()) {

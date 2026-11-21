@@ -456,6 +456,16 @@ class KidApp : Application() {
         _messages.value = _messages.value + m
     }
 
+    suspend fun sendVoice(m4a: ByteArray, ms: Int) {
+        val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
+        val m = api.sendVoice(m4a, ms)
+        _messages.value = _messages.value + m
+    }
+
+    /** Downloads a voice message (for [ir.abrak.ui.ChatVoice]). */
+    suspend fun voice(id: String): ByteArray =
+        (api() ?: throw java.io.IOException("سرور در دسترس نیست")).voice(id)
+
     /** Downloads a chat picture (for [ir.abrak.ui.ChatPhoto]). */
     suspend fun photo(id: String): ByteArray =
         (api() ?: throw java.io.IOException("سرور در دسترس نیست")).photo(id)

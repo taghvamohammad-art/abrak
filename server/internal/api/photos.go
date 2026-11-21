@@ -106,7 +106,7 @@ func (s *Server) handleParentPhoto(w http.ResponseWriter, r *http.Request, p mod
 		writeStoreErr(w, err)
 		return
 	}
-	s.parentSend(w, r, p, caption, id)
+	s.parentSend(w, r, p, caption, attachment{Photo: id})
 }
 
 func (s *Server) handleDevicePhoto(w http.ResponseWriter, r *http.Request, d model.Device) {
@@ -115,7 +115,7 @@ func (s *Server) handleDevicePhoto(w http.ResponseWriter, r *http.Request, d mod
 		writeStoreErr(w, err)
 		return
 	}
-	s.deviceSend(w, d, caption, id)
+	s.deviceSend(w, d, caption, attachment{Photo: id})
 }
 
 func (s *Server) handleParentGetPhoto(w http.ResponseWriter, r *http.Request, p model.Parent) {

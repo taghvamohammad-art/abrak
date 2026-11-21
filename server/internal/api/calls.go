@@ -205,7 +205,7 @@ func (s *Server) noteMissed(c *call) {
 		} else if p := st.Parents[c.ParentID]; p != nil {
 			author = p.Name
 		}
-		s.addMessage(st, ch.ID, from, author, "📞 تماس بی‌پاسخ", "")
+		s.addMessage(st, ch.ID, from, author, "📞 تماس بی‌پاسخ", attachment{})
 		return nil
 	})
 	if familyID != "" {

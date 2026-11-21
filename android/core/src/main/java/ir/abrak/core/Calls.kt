@@ -459,9 +459,21 @@ object Calls {
 
     private fun audio(): AudioManager? = ctx?.getSystemService(AudioManager::class.java)
 
+    /**
+     * Volume key (or the "silence" action) while it rings: stop the ringtone
+     * and vibration, like the phone's own calls. It keeps ringing silently.
+     */
+    fun silenceRinging() {
+        if (_state.value?.phase != CallPhase.RINGING_IN) return
+        stopTones()
+    }
+
     private fun startRinging() {
         val c = ctx ?: return
-        runCatching {
+        // Follow the phone's sound mode: silent = nothing, vibrate = vibrate only.
+        val mode = audio()?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+        if (mode == AudioManager.RINGER_MODE_SILENT) return
+        if (mode == AudioManager.RINGER_MODE_NORMAL) runCatching {
             ringtone = RingtoneManager.getRingtone(c, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))?.apply {
                 audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
                 if (android.os.Build.VERSION.SDK_INT >= 28) isLooping = true

@@ -204,6 +204,9 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     suspend fun sendPhoto(childId: String, jpeg: ByteArray, caption: String = ""): ChatMessage =
         postBytes("/api/v1/children/$childId/photos?text=${enc(caption)}", jpeg, "image/jpeg", ChatMessage.serializer())
     suspend fun photo(childId: String, photoId: String): ByteArray = getBytes("/api/v1/children/$childId/photos/$photoId")
+    suspend fun sendVoice(childId: String, m4a: ByteArray, ms: Int): ChatMessage =
+        postBytes("/api/v1/children/$childId/voices?ms=$ms", m4a, "audio/mp4", ChatMessage.serializer())
+    suspend fun voice(childId: String, voiceId: String): ByteArray = getBytes("/api/v1/children/$childId/voices/$voiceId")
 
     suspend fun pairing(id: String): PairingCode = post("/api/v1/children/$id/pairing", null, PairingCode.serializer())
     suspend fun deleteDevice(id: String) = send("DELETE", "/api/v1/devices/$id", null)
@@ -250,6 +253,9 @@ class DeviceApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     suspend fun sendPhoto(jpeg: ByteArray, caption: String = ""): ChatMessage =
         postBytes("/api/v1/device/photos?text=${enc(caption)}", jpeg, "image/jpeg", ChatMessage.serializer())
     suspend fun photo(photoId: String): ByteArray = getBytes("/api/v1/device/photos/$photoId")
+    suspend fun sendVoice(m4a: ByteArray, ms: Int): ChatMessage =
+        postBytes("/api/v1/device/voices?ms=$ms", m4a, "audio/mp4", ChatMessage.serializer())
+    suspend fun voice(voiceId: String): ByteArray = getBytes("/api/v1/device/voices/$voiceId")
     suspend fun sendLocation(lat: Double, lon: Double, accuracyM: Double, provider: String, timeMs: Long) = send(
         "POST", "/api/v1/device/location",
         obj("lat" to lat, "lon" to lon, "accuracy_m" to accuracyM, "provider" to provider, "time" to timeMs),

@@ -192,7 +192,10 @@ type Message struct {
 	Author  string `json:"author"` // display name
 	Text    string `json:"text"`
 	// Photo is the id of an attached picture (GET …/photos/{id}); text is then an optional caption.
-	Photo   string    `json:"photo,omitempty"`
+	Photo string `json:"photo,omitempty"`
+	// Voice is the id of a voice message (GET …/voices/{id}, AAC in MP4), VoiceMs its length.
+	Voice   string    `json:"voice,omitempty"`
+	VoiceMs int       `json:"voice_ms,omitempty"`
 	Created time.Time `json:"created"`
 	Read    bool      `json:"read"` // seen by the other side
 }

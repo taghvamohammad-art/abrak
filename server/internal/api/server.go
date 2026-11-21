@@ -100,6 +100,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/children/{id}/messages/read", s.parent(s.handleParentRead))
 	m.HandleFunc("POST /api/v1/children/{id}/photos", s.parent(s.handleParentPhoto))
 	m.HandleFunc("GET /api/v1/children/{id}/photos/{photo}", s.parent(s.handleParentGetPhoto))
+	m.HandleFunc("POST /api/v1/children/{id}/voices", s.parent(s.handleParentVoice))
+	m.HandleFunc("GET /api/v1/children/{id}/voices/{voice}", s.parent(s.handleParentGetVoice))
 	m.HandleFunc("POST /api/v1/children/{id}/pairing", s.parent(s.handleCreatePairing))
 	m.HandleFunc("GET /api/v1/children/{id}/usage", s.parent(s.handleUsage))
 	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
@@ -133,6 +135,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/v1/device/calls", s.device(s.handleDeviceCall))
 	m.HandleFunc("POST /api/v1/device/calls/{id}/signal", s.device(s.handleDeviceSignal))
 	m.HandleFunc("GET /api/v1/device/photos/{photo}", s.device(s.handleDeviceGetPhoto))
+	m.HandleFunc("POST /api/v1/device/voices", s.device(s.handleDeviceVoice))
+	m.HandleFunc("GET /api/v1/device/voices/{voice}", s.device(s.handleDeviceGetVoice))
 
 	// Updates (public; the index is signed and files are content-addressed).
 	if s.mirror != nil {
