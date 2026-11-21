@@ -108,50 +108,8 @@ fun ChatComposer(
         modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // The field (or, while recording, the timer).
-        Row(
-            Modifier.weight(1f).defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(26.dp)).background(colors.field)
-                .padding(start = 18.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (recording) {
-                val pulse by rememberInfiniteTransition(label = "rec").animateFloat(
-                    1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "dot",
-                )
-                Box(Modifier.size(10.dp).alpha(pulse).clip(CircleShape).background(Color(0xFFE5484D)))
-                Spacer(Modifier.width(10.dp))
-                Text(clock(elapsed), color = colors.onField, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    if (willCancel) "رها کنید تا لغو شود" else "برای لغو، انگشت را بیرون ببرید",
-                    color = if (willCancel) Color(0xFFE5484D) else colors.hint, style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1, modifier = Modifier.weight(1f),
-                )
-            } else {
-                Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-                    if (text.isEmpty()) Text(placeholder, color = colors.hint, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                    BasicTextField(
-                        text, { onText(it.take(500)) }, Modifier.fillMaxWidth().heightIn(max = 120.dp),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onField),
-                        cursorBrush = SolidColor(colors.button), maxLines = 5,
-                    )
-                }
-                Box {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !busy) { menu = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.chat_attach), "فرستادن عکس", Modifier.size(24.dp), tint = colors.icon)
-                    }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("📷  گرفتن عکس با دوربین") }, { menu = false; onCamera() })
-                        DropdownMenuItem({ Text("🖼  انتخاب از گالری") }, { menu = false; onGallery() })
-                    }
-                }
-            }
-        }
-
-        // The round button: send, or hold to record.
+        // The round button: send, or hold to record. First in the row, so in
+        // right-to-left it sits on the right, under the thumb, like Telegram.
         val hasText = text.isNotBlank()
         val grow = if (recording) 1.25f else 1f
         Box(
@@ -204,6 +162,49 @@ fun ChatComposer(
                 else -> Icon(painterResource(R.drawable.call_mic), "پیام صوتی (نگه دارید)", Modifier.size(24.dp), tint = colors.onButton)
             }
         }
+        // The field (or, while recording, the timer).
+        Row(
+            Modifier.weight(1f).defaultMinSize(minHeight = 52.dp).clip(RoundedCornerShape(26.dp)).background(colors.field)
+                .padding(start = 18.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (recording) {
+                val pulse by rememberInfiniteTransition(label = "rec").animateFloat(
+                    1f, 0.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "dot",
+                )
+                Box(Modifier.size(10.dp).alpha(pulse).clip(CircleShape).background(Color(0xFFE5484D)))
+                Spacer(Modifier.width(10.dp))
+                Text(clock(elapsed), color = colors.onField, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    if (willCancel) "رها کنید تا لغو شود" else "برای لغو، انگشت را بیرون ببرید",
+                    color = if (willCancel) Color(0xFFE5484D) else colors.hint, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1, modifier = Modifier.weight(1f),
+                )
+            } else {
+                Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
+                    if (text.isEmpty()) Text(placeholder, color = colors.hint, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                    BasicTextField(
+                        text, { onText(it.take(500)) }, Modifier.fillMaxWidth().heightIn(max = 120.dp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onField),
+                        cursorBrush = SolidColor(colors.button), maxLines = 5,
+                    )
+                }
+                Box {
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !busy) { menu = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.chat_attach), "فرستادن عکس", Modifier.size(24.dp), tint = colors.icon)
+                    }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("📷  گرفتن عکس با دوربین") }, { menu = false; onCamera() })
+                        DropdownMenuItem({ Text("🖼  انتخاب از گالری") }, { menu = false; onGallery() })
+                    }
+                }
+            }
+        }
+
     }
 }
 
