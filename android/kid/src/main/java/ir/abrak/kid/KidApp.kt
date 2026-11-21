@@ -96,6 +96,7 @@ class KidApp : Application() {
     suspend fun tick(): Decision? = cycle.withLock {
         admin.syncInstallWindow()
         val policy = store.policy
+        admin.syncVpn(policy?.rules?.blockVpnApps ?: true)
         val owner = admin.isOwner
         val access = tracker.hasPermission()
         if (!store.paired || policy == null) {

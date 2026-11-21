@@ -83,11 +83,12 @@ class Admin(context: Context) {
             UserManager.DISALLOW_ADD_USER,
             UserManager.DISALLOW_ADD_MANAGED_PROFILE,
             UserManager.DISALLOW_CONFIG_DATE_TIME,
-            UserManager.DISALLOW_CONFIG_VPN,
             UserManager.DISALLOW_APPS_CONTROL,
         )
         installWindow = null
         syncInstallWindow()
+        vpnBlocked = null
+        syncVpn(KidApp.get(ctx).store.policy?.rules?.blockVpnApps ?: true)
         for (r in restrictions) runCatching { dpm.addUserRestriction(component, r) }
             .onFailure { Log.w(TAG, "restriction $r: ${it.message}") }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -172,6 +173,24 @@ class Admin(context: Context) {
             if (open) dpm.clearUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
             else dpm.addUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
         }.onFailure { Log.w(TAG, "install window: ${it.message}") }
+    }
+
+    private var vpnBlocked: Boolean? = null
+
+    /**
+     * "VPN apps blocked" (on by default) also stops any other VPN from
+     * starting (DISALLOW_CONFIG_VPN). Turned off — say, for a TV where the
+     * parents use a VPN — other VPNs may run. ابرک's own "internet off" VPN
+     * is always-on from the device owner and starts either way.
+     * Called every tick with the current rule.
+     */
+    fun syncVpn(block: Boolean) {
+        if (!isOwner || vpnBlocked == block) return
+        vpnBlocked = block
+        runCatching {
+            if (block) dpm.addUserRestriction(component, UserManager.DISALLOW_CONFIG_VPN)
+            else dpm.clearUserRestriction(component, UserManager.DISALLOW_CONFIG_VPN)
+        }.onFailure { Log.w(TAG, "vpn restriction: ${it.message}") }
     }
 
     /** Suspends exactly [pkgs] among the packages we manage; returns the ones that failed. */
