@@ -137,6 +137,9 @@ type Device struct {
 	UpdateWanted bool `json:"update_wanted,omitempty"`
 	// Last answer to a parent's "where is it now?"; only the latest is kept.
 	Location *Location `json:"location,omitempty"`
+	// A new parent-mode PIN set from کودک‌بان, kept only until the phone's
+	// next heartbeat takes it (then the phone stores just its hash).
+	PendingPin string `json:"pending_pin,omitempty"`
 }
 
 // Location is one fix from the phone, or why there is none (Error).
@@ -198,10 +201,22 @@ type Message struct {
 	// Photo is the id of an attached picture (GET …/photos/{id}); text is then an optional caption.
 	Photo string `json:"photo,omitempty"`
 	// Voice is the id of a voice message (GET …/voices/{id}, AAC in MP4), VoiceMs its length.
-	Voice   string    `json:"voice,omitempty"`
-	VoiceMs int       `json:"voice_ms,omitempty"`
-	Created time.Time `json:"created"`
-	Read    bool      `json:"read"` // seen by the other side
+	Voice   string `json:"voice,omitempty"`
+	VoiceMs int    `json:"voice_ms,omitempty"`
+	// File is the id of an attached file or video (GET …/files/{id}).
+	File     string `json:"file,omitempty"`
+	FileName string `json:"file_name,omitempty"`
+	FileSize int64  `json:"file_size,omitempty"`
+	FileMime string `json:"file_mime,omitempty"`
+	// ReplyTo is the id of the message this one answers.
+	ReplyTo string `json:"reply_to,omitempty"`
+	Edited  bool   `json:"edited,omitempty"`
+	// Deleted: removed by its writer; text and attachment are gone.
+	Deleted bool `json:"deleted,omitempty"`
+	// Reactions: who → emoji; who is "child" or a parent's id.
+	Reactions map[string]string `json:"reactions,omitempty"`
+	Created   time.Time         `json:"created"`
+	Read      bool              `json:"read"` // seen by the other side
 }
 
 type Alert struct {

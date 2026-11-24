@@ -124,6 +124,8 @@ private fun signalBody(kind: String, data: kotlinx.serialization.json.JsonElemen
 
 private fun enc(s: String): String = java.net.URLEncoder.encode(s.trim(), "UTF-8")
 
+private fun replyQ(replyTo: String?): String = if (replyTo.isNullOrEmpty()) "" else "&reply_to=${enc(replyTo)}"
+
 private fun obj(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject {
     for ((k, v) in pairs) when (v) {
         null -> {}
@@ -197,15 +199,26 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     suspend fun messages(childId: String): List<ChatMessage> =
         get("/api/v1/children/$childId/messages", ListSerializer(ChatMessage.serializer()))
 
-    suspend fun sendMessage(childId: String, text: String): ChatMessage =
-        post("/api/v1/children/$childId/messages", obj("text" to text), ChatMessage.serializer())
+    suspend fun sendMessage(childId: String, text: String, replyTo: String? = null): ChatMessage =
+        post("/api/v1/children/$childId/messages", obj("text" to text, "reply_to" to replyTo), ChatMessage.serializer())
+    suspend fun editMessage(childId: String, id: String, text: String): ChatMessage =
+        call("PATCH", "/api/v1/children/$childId/messages/$id", obj("text" to text), ChatMessage.serializer())!!
+    suspend fun deleteMessage(childId: String, id: String) = send("DELETE", "/api/v1/children/$childId/messages/$id", null)
+    suspend fun react(childId: String, id: String, emoji: String): ChatMessage =
+        post("/api/v1/children/$childId/messages/$id/react", obj("emoji" to emoji), ChatMessage.serializer())
+    suspend fun typing(childId: String) = send("POST", "/api/v1/children/$childId/typing", null)
+    suspend fun sendFile(childId: String, bytes: ByteArray, name: String, mime: String, caption: String = "", replyTo: String? = null): ChatMessage =
+        postBytes("/api/v1/children/$childId/files?name=${enc(name)}&text=${enc(caption)}${replyQ(replyTo)}", bytes, mime, ChatMessage.serializer())
+    suspend fun file(childId: String, fileId: String): ByteArray = getBytes("/api/v1/children/$childId/files/$fileId")
+    /** A new parent-mode PIN for a phone or TV (when it was forgotten). */
+    suspend fun setDevicePin(deviceId: String, pin: String) = send("POST", "/api/v1/devices/$deviceId/pin", obj("pin" to pin))
 
     suspend fun readMessages(childId: String) = send("POST", "/api/v1/children/$childId/messages/read", null)
-    suspend fun sendPhoto(childId: String, jpeg: ByteArray, caption: String = ""): ChatMessage =
-        postBytes("/api/v1/children/$childId/photos?text=${enc(caption)}", jpeg, "image/jpeg", ChatMessage.serializer())
+    suspend fun sendPhoto(childId: String, jpeg: ByteArray, caption: String = "", replyTo: String? = null): ChatMessage =
+        postBytes("/api/v1/children/$childId/photos?text=${enc(caption)}${replyQ(replyTo)}", jpeg, "image/jpeg", ChatMessage.serializer())
     suspend fun photo(childId: String, photoId: String): ByteArray = getBytes("/api/v1/children/$childId/photos/$photoId")
-    suspend fun sendVoice(childId: String, m4a: ByteArray, ms: Int): ChatMessage =
-        postBytes("/api/v1/children/$childId/voices?ms=$ms", m4a, "audio/mp4", ChatMessage.serializer())
+    suspend fun sendVoice(childId: String, m4a: ByteArray, ms: Int, replyTo: String? = null): ChatMessage =
+        postBytes("/api/v1/children/$childId/voices?ms=$ms${replyQ(replyTo)}", m4a, "audio/mp4", ChatMessage.serializer())
     suspend fun voice(childId: String, voiceId: String): ByteArray = getBytes("/api/v1/children/$childId/voices/$voiceId")
 
     suspend fun pairing(id: String): PairingCode = post("/api/v1/children/$id/pairing", null, PairingCode.serializer())
@@ -246,15 +259,24 @@ class DeviceApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     )
 
     suspend fun messages(): List<ChatMessage> = get("/api/v1/device/messages", ListSerializer(ChatMessage.serializer()))
-    suspend fun sendMessage(text: String): ChatMessage =
-        post("/api/v1/device/messages", obj("text" to text), ChatMessage.serializer())
+    suspend fun sendMessage(text: String, replyTo: String? = null): ChatMessage =
+        post("/api/v1/device/messages", obj("text" to text, "reply_to" to replyTo), ChatMessage.serializer())
+    suspend fun editMessage(id: String, text: String): ChatMessage =
+        call("PATCH", "/api/v1/device/messages/$id", obj("text" to text), ChatMessage.serializer())!!
+    suspend fun deleteMessage(id: String) = send("DELETE", "/api/v1/device/messages/$id", null)
+    suspend fun react(id: String, emoji: String): ChatMessage =
+        post("/api/v1/device/messages/$id/react", obj("emoji" to emoji), ChatMessage.serializer())
+    suspend fun typing() = send("POST", "/api/v1/device/typing", null)
+    suspend fun sendFile(bytes: ByteArray, name: String, mime: String, caption: String = "", replyTo: String? = null): ChatMessage =
+        postBytes("/api/v1/device/files?name=${enc(name)}&text=${enc(caption)}${replyQ(replyTo)}", bytes, mime, ChatMessage.serializer())
+    suspend fun file(fileId: String): ByteArray = getBytes("/api/v1/device/files/$fileId")
 
     suspend fun readMessages() = send("POST", "/api/v1/device/messages/read", null)
-    suspend fun sendPhoto(jpeg: ByteArray, caption: String = ""): ChatMessage =
-        postBytes("/api/v1/device/photos?text=${enc(caption)}", jpeg, "image/jpeg", ChatMessage.serializer())
+    suspend fun sendPhoto(jpeg: ByteArray, caption: String = "", replyTo: String? = null): ChatMessage =
+        postBytes("/api/v1/device/photos?text=${enc(caption)}${replyQ(replyTo)}", jpeg, "image/jpeg", ChatMessage.serializer())
     suspend fun photo(photoId: String): ByteArray = getBytes("/api/v1/device/photos/$photoId")
-    suspend fun sendVoice(m4a: ByteArray, ms: Int): ChatMessage =
-        postBytes("/api/v1/device/voices?ms=$ms", m4a, "audio/mp4", ChatMessage.serializer())
+    suspend fun sendVoice(m4a: ByteArray, ms: Int, replyTo: String? = null): ChatMessage =
+        postBytes("/api/v1/device/voices?ms=$ms${replyQ(replyTo)}", m4a, "audio/mp4", ChatMessage.serializer())
     suspend fun voice(voiceId: String): ByteArray = getBytes("/api/v1/device/voices/$voiceId")
     suspend fun sendLocation(lat: Double, lon: Double, accuracyM: Double, provider: String, timeMs: Long) = send(
         "POST", "/api/v1/device/location",

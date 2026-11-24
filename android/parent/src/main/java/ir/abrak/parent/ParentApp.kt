@@ -204,6 +204,8 @@ class ParentApp : Application() {
                             return@collect
                         }
                         _events.tryEmit(ev)
+                        // "is typing…" only matters to an open chat.
+                        if (ev.type == "typing") return@collect
                         if (ev.type != "hello") notifySoon()
                         if (foreground) {
                             refresh()

@@ -66,6 +66,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
     var custom by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf<PairingCode?>(null) }
     var unpair by remember { mutableStateOf<DeviceSummary?>(null) }
+    var pinFor by remember { mutableStateOf<DeviceSummary?>(null) }
     var unpairSure by remember { mutableStateOf(false) } // second step of the confirmation
     var confirmFull by remember { mutableStateOf(false) }
     var askWatch by remember { mutableStateOf(false) }
@@ -230,7 +231,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             // Only the family's admin may disconnect a phone.
             val ov = app.state.value.overview
             val admin = ov == null || ov.admin.isBlank() || ov.me == ov.admin
-            for (device in d.devices) DeviceCard(device, labels, thing, if (admin) ({ unpair = device }) else null)
+            for (device in d.devices) DeviceCard(device, labels, thing, if (admin) ({ unpair = device }) else null) { pinFor = device }
             val newCode = { actions.run { pairing = app.call { it.pairing(id) } } }
             if (d.devices.isEmpty()) PrimaryButton("گرفتن کد اتصال", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
             else if (!tv) SoftButton("اتصال یک گوشی دیگر", newCode, Modifier.fillMaxWidth(), enabled = !actions.busy)
@@ -308,6 +309,12 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             dismissButton = { TextButton({ confirmFull = false }) { Text("انصراف") } },
         )
     }
+    pinFor?.let { device ->
+        NewPinDialog(thing, onDismiss = { pinFor = null }) { pin ->
+            pinFor = null
+            actions.run("رمز جدید حالت والدین به $thing فرستاده شد") { app.call { it.setDevicePin(device.id, pin) } }
+        }
+    }
     unpair?.let { device ->
         val phone = device.model.ifBlank { thing }
         val child = d?.name.orEmpty()
@@ -361,7 +368,7 @@ private fun AdjustButton(text: String, bg: Color, fg: Color, modifier: Modifier,
 }
 
 @Composable
-private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, thing: String, onUnpair: (() -> Unit)?) {
+private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, thing: String, onUnpair: (() -> Unit)?, onNewPin: () -> Unit) {
     CardBox(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -385,9 +392,45 @@ private fun DeviceCard(dev: DeviceSummary, labels: Map<String, String>, thing: S
                 if (dev.policyApplied) "آخرین تغییرها روی $thing اعمال شده" else "آخرین تغییرها هنوز به $thing نرسیده",
                 style = MaterialTheme.typography.bodyMedium, color = if (dev.policyApplied) Palette.GreenText else Palette.OrangeText,
             )
-            if (onUnpair != null) TextButton(onUnpair) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
+            Row {
+                TextButton(onNewPin) { Text("رمز جدید حالت والدین") }
+                if (onUnpair != null) TextButton(onUnpair) { Text("حذف اتصال", color = MaterialTheme.colorScheme.error) }
+            }
         }
     }
+}
+
+/** A new parent-mode PIN for a phone or TV, for when it was forgotten. */
+@Composable
+private fun NewPinDialog(thing: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    var pin2 by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("رمز جدید حالت والدین") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "این رمز جای رمز فعلی «حالت والدین» ابرک روی $thing را می‌گیرد. اگر $thing خاموش است، وقتی روشن و وصل شود اعمال می‌شود.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                DigitsField(pin, { pin = it; error = null }, "رمز ۴ تا ۸ رقمی", 8, Modifier.fillMaxWidth())
+                DigitsField(pin2, { pin2 = it; error = null }, "تکرار رمز", 8, Modifier.fillMaxWidth())
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                when {
+                    pin.length < 4 -> error = "رمز حداقل ۴ رقم باشد"
+                    pin != pin2 -> error = "دو رمز یکی نیستند"
+                    else -> onSave(pin)
+                }
+            }) { Text("ذخیره") }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
+    )
 }
 
 @Composable

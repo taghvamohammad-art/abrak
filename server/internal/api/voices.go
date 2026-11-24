@@ -103,7 +103,7 @@ func (s *Server) handleDeviceVoice(w http.ResponseWriter, r *http.Request, d mod
 		writeStoreErr(w, err)
 		return
 	}
-	s.deviceSend(w, d, "", att)
+	s.deviceSend(w, r, d, "", att)
 }
 
 func (s *Server) handleParentGetVoice(w http.ResponseWriter, r *http.Request, p model.Parent) {

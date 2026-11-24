@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the camera scratch folder is shared, with the camera app, per photo. -->
+<!-- Shared per file only: the camera scratch folder (with the camera app) and
+     downloaded chat files (with the app that opens them). -->
 <paths>
     <cache-path name="camera" path="camera/" />
+    <cache-path name="chat" path="chat/" />
 </paths>

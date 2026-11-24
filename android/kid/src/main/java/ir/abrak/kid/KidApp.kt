@@ -260,6 +260,8 @@ class KidApp : Application() {
             _state.value = _state.value.copy(online = true)
             if (r.policyVersion > policy.version) refreshPolicy(r.policyVersion)
             if (r.update) scope.launch { updateNow() }
+            // A parent set a new parent-mode PIN from کودک‌بان (it was forgotten).
+            if (r.newPin.length in 4..8 && r.newPin.all(Char::isDigit)) store.setPin(r.newPin)
         } catch (e: ApiException) {
             if (e.code == 401) unpaired()
         } catch (e: Exception) {
@@ -342,10 +344,46 @@ class KidApp : Application() {
         }.onFailure { Log.w(TAG, "message popup: ${it.message}") }
     }
 
-    suspend fun sendMessage(text: String) {
+    suspend fun sendMessage(text: String, replyTo: String? = null) {
         val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
-        val m = api.sendMessage(text)
+        val m = api.sendMessage(text, replyTo)
         _messages.value = _messages.value + m
+    }
+
+    private fun chatApi() = api() ?: throw java.io.IOException("سرور در دسترس نیست")
+
+    suspend fun sendFile(bytes: ByteArray, name: String, mime: String, caption: String, replyTo: String?) {
+        val m = chatApi().sendFile(bytes, name, mime, caption, replyTo)
+        _messages.value = _messages.value + m
+    }
+
+    suspend fun file(id: String): ByteArray = chatApi().file(id)
+
+    suspend fun editMessage(id: String, text: String) {
+        chatApi().editMessage(id, text)
+        loadMessages()
+    }
+
+    suspend fun deleteMessage(id: String) {
+        chatApi().deleteMessage(id)
+        loadMessages()
+    }
+
+    suspend fun react(id: String, emoji: String) {
+        chatApi().react(id, emoji)
+        loadMessages()
+    }
+
+    /** "در حال نوشتن…" for the parents. */
+    suspend fun typing() {
+        runCatching { api()?.typing() }
+    }
+
+    /** A parent is typing (name), shown for a few seconds in the chat. */
+    private val _typing = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val typingEvents: kotlinx.coroutines.flow.SharedFlow<String> = _typing
+    fun onTyping(name: String) {
+        _typing.tryEmit(name)
     }
 
     // ---- voice calls (ir.abrak.core.Calls does the audio) ----
@@ -451,15 +489,15 @@ class KidApp : Application() {
     }
 
     /** Sends a picture (already shrunk) with an optional caption. */
-    suspend fun sendPhoto(jpeg: ByteArray, caption: String) {
+    suspend fun sendPhoto(jpeg: ByteArray, caption: String, replyTo: String? = null) {
         val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
-        val m = api.sendPhoto(jpeg, caption)
+        val m = api.sendPhoto(jpeg, caption, replyTo)
         _messages.value = _messages.value + m
     }
 
-    suspend fun sendVoice(m4a: ByteArray, ms: Int) {
+    suspend fun sendVoice(m4a: ByteArray, ms: Int, replyTo: String? = null) {
         val api = api() ?: throw java.io.IOException("سرور در دسترس نیست")
-        val m = api.sendVoice(m4a, ms)
+        val m = api.sendVoice(m4a, ms, replyTo)
         _messages.value = _messages.value + m
     }
 

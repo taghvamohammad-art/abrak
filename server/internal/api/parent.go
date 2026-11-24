@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/subtle"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -657,6 +658,44 @@ func (s *Server) handleUpdateDevice(w http.ResponseWriter, r *http.Request, p mo
 	s.hub.PublishDevice(id, Event{Type: "update"})
 	writeJSON(w, http.StatusAccepted, map[string]any{"online": online})
 }
+
+// POST /api/v1/devices/{id}/pin {pin} — a new parent-mode PIN for the phone
+// (or TV), for when it was forgotten. Kept on the server only until the
+// phone's next heartbeat collects it; the event makes that happen at once.
+func (s *Server) handleSetDevicePin(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var in struct {
+		Pin string `json:"pin"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if !pinRe.MatchString(in.Pin) {
+		writeErr(w, http.StatusBadRequest, "pin must be 4..8 digits")
+		return
+	}
+	id := r.PathValue("id")
+	err := s.st.Update(func(st *model.State) error {
+		d := st.Devices[id]
+		if d == nil {
+			return errNotFound
+		}
+		if _, err := s.childOf(st, p, d.ChildID); err != nil {
+			return err
+		}
+		d.PendingPin = in.Pin
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	online := s.hub.DeviceOnline(id)
+	s.hub.PublishDevice(id, Event{Type: "pin"})
+	writeJSON(w, http.StatusAccepted, map[string]any{"online": online})
+}
+
+var pinRe = regexp.MustCompile(`^[0-9]{4,8}$`)
 
 // GET /api/v1/requests?status=pending|all
 func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request, p model.Parent) {

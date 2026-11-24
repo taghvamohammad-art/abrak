@@ -2,6 +2,11 @@ package ir.abrak.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -84,11 +89,48 @@ fun ChatPhoto(id: String, fetch: suspend () -> ByteArray, modifier: Modifier = M
         Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             val scope = rememberCoroutineScope()
             var saved by remember { mutableStateOf(false) }
+            // Pinch to zoom (up to 5×) and drag around; double-tap zooms in or
+            // back out; a single tap closes when not zoomed.
+            var zoom by remember { mutableStateOf(1f) }
+            var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+            var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+            fun clampPan(p: androidx.compose.ui.geometry.Offset, z: Float): androidx.compose.ui.geometry.Offset {
+                val mx = size.width * (z - 1f) / 2f
+                val my = size.height * (z - 1f) / 2f
+                return androidx.compose.ui.geometry.Offset(p.x.coerceIn(-mx, mx), p.y.coerceIn(-my, my))
+            }
             Box(
-                Modifier.fillMaxSize().background(Color.Black).clickable { full = false },
+                Modifier.fillMaxSize().background(Color.Black)
+                    .onSizeChanged { size = it }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { if (zoom <= 1.01f) full = false },
+                            onDoubleTap = { at ->
+                                if (zoom > 1.01f) { zoom = 1f; pan = androidx.compose.ui.geometry.Offset.Zero }
+                                else {
+                                    zoom = 2.5f
+                                    // Zoom toward where the finger tapped.
+                                    val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                                    pan = clampPan((c - at) * 1.5f, zoom)
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, move, gestureZoom, _ ->
+                            val z = (zoom * gestureZoom).coerceIn(1f, 5f)
+                            zoom = z
+                            pan = if (z <= 1.01f) androidx.compose.ui.geometry.Offset.Zero else clampPan(pan + move, z)
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
-                Image(b.asImageBitmap(), "عکس", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().padding(8.dp))
+                Image(
+                    b.asImageBitmap(), "عکس", contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().padding(8.dp).graphicsLayer {
+                        scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y
+                    },
+                )
                 Box(
                     Modifier.align(Alignment.BottomCenter)
                         // Above the phone's own buttons / gesture bar, never on them.

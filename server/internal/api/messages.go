@@ -75,19 +75,35 @@ func listMessages(st *model.State, childID string) []model.Message {
 	return out
 }
 
-// attachment of a message: a photo or a voice message (or nothing).
+// attachment of a message: a photo, a voice message or a file (or nothing),
+// and the message it replies to.
 type attachment struct {
-	Photo   string
-	Voice   string
-	VoiceMs int
+	Photo    string
+	Voice    string
+	VoiceMs  int
+	File     string
+	FileName string
+	FileSize int64
+	FileMime string
+	ReplyTo  string
 }
 
 // file is the stored file of the attachment, if any.
 func (a attachment) file() string {
-	if a.Voice != "" {
+	switch {
+	case a.Voice != "":
 		return a.Voice
+	case a.File != "":
+		return a.File
 	}
 	return a.Photo
+}
+
+// removeFiles deletes whatever files a message has stored.
+func (s *Server) removeFiles(m *model.Message) {
+	s.removePhoto(m.Photo)
+	s.removePhoto(m.Voice)
+	s.removePhoto(m.File)
 }
 
 func (s *Server) addMessage(st *model.State, childID, from, author, text string, att attachment) model.Message {
@@ -103,35 +119,43 @@ func (s *Server) addMessage(st *model.State, childID, from, author, text string,
 			}
 		}
 	}
+	// A reply only to a message of the same chat.
+	reply := att.ReplyTo
+	if x := st.Messages[reply]; x == nil || x.ChildID != childID {
+		reply = ""
+	}
 	m := model.Message{
 		ID: newID("msg"), ChildID: childID, From: from, Author: author,
-		Text: text, Photo: att.Photo, Voice: att.Voice, VoiceMs: att.VoiceMs, Created: now,
+		Text: text, Photo: att.Photo, Voice: att.Voice, VoiceMs: att.VoiceMs,
+		File: att.File, FileName: att.FileName, FileSize: att.FileSize, FileMime: att.FileMime,
+		ReplyTo: reply, Created: now,
 	}
 	st.Messages[m.ID] = &m
 	mine = append(mine, &m)
 	if len(mine) > messagesKept {
 		sort.Slice(mine, func(i, j int) bool { return mine[i].Created.Before(mine[j].Created) })
 		for _, x := range mine[:len(mine)-messagesKept] {
-			s.removePhoto(x.Photo)
-			s.removePhoto(x.Voice)
+			s.removeFiles(x)
 			delete(st.Messages, x.ID)
 		}
 	}
 	return m
 }
 
-func readText(r *http.Request) (string, error) {
+// readText reads {text, reply_to?}.
+func readText(r *http.Request) (text, replyTo string, err error) {
 	var in struct {
-		Text string `json:"text"`
+		Text    string `json:"text"`
+		ReplyTo string `json:"reply_to"`
 	}
 	if err := readJSON(r, &in); err != nil {
-		return "", err
+		return "", "", err
 	}
 	t := strings.TrimSpace(in.Text)
 	if t == "" {
-		return "", invalid("text required")
+		return "", "", invalid("text required")
 	}
-	return truncate(t, messageMaxLen), nil
+	return truncate(t, messageMaxLen), in.ReplyTo, nil
 }
 
 // markRead marks the other side's messages to this child as read; reports whether anything changed.
@@ -178,15 +202,18 @@ func (s *Server) handleParentMessages(w http.ResponseWriter, r *http.Request, p 
 
 // POST /api/v1/children/{id}/messages {text}
 func (s *Server) handleParentSend(w http.ResponseWriter, r *http.Request, p model.Parent) {
-	text, err := readText(r)
+	text, reply, err := readText(r)
 	if err != nil {
 		writeStoreErr(w, err)
 		return
 	}
-	s.parentSend(w, r, p, text, attachment{})
+	s.parentSend(w, r, p, text, attachment{ReplyTo: reply})
 }
 
 func (s *Server) parentSend(w http.ResponseWriter, r *http.Request, p model.Parent, text string, att attachment) {
+	if att.ReplyTo == "" {
+		att.ReplyTo = r.URL.Query().Get("reply_to")
+	}
 	var m model.Message
 	var err error
 	var devices []string
@@ -269,15 +296,18 @@ func (s *Server) handleDeviceMessages(w http.ResponseWriter, r *http.Request, d 
 
 // POST /api/v1/device/messages {text}
 func (s *Server) handleDeviceSend(w http.ResponseWriter, r *http.Request, d model.Device) {
-	text, err := readText(r)
+	text, reply, err := readText(r)
 	if err != nil {
 		writeStoreErr(w, err)
 		return
 	}
-	s.deviceSend(w, d, text, attachment{})
+	s.deviceSend(w, r, d, text, attachment{ReplyTo: reply})
 }
 
-func (s *Server) deviceSend(w http.ResponseWriter, d model.Device, text string, att attachment) {
+func (s *Server) deviceSend(w http.ResponseWriter, r *http.Request, d model.Device, text string, att attachment) {
+	if att.ReplyTo == "" {
+		att.ReplyTo = r.URL.Query().Get("reply_to")
+	}
 	var m model.Message
 	var err error
 	var familyID string
