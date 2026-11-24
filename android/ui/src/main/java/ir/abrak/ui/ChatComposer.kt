@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,12 +80,72 @@ fun ChatComposer(
     busy: Boolean,
     colors: ComposerColors,
     onSend: () -> Unit,
-    onGallery: () -> Unit,
-    onCamera: () -> Unit,
+    /** The paper clip's menu: label → action (photo, camera, video, file…). */
+    attachments: List<Pair<String, () -> Unit>>,
     onVoice: (ByteArray, Int) -> Unit,
     micAllowed: () -> Boolean,
     askMic: () -> Unit,
     onNote: (String) -> Unit = {},
+    /** Called (at most every few seconds) while typing: "در حال نوشتن…" for the other side. */
+    onTyping: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    var emojiOpen by remember { mutableStateOf(false) }
+    var lastTyping by remember { mutableStateOf(0L) }
+    val typed: (String) -> Unit = { t ->
+        onText(t.take(500))
+        val now = System.currentTimeMillis()
+        if (t.isNotBlank() && now - lastTyping > 4_000) {
+            lastTyping = now
+            onTyping()
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+    ChatComposerRow(
+        text, typed, placeholder, busy, colors, onSend, attachments, onVoice, micAllowed, askMic, onNote,
+        emojiOpen, { emojiOpen = !emojiOpen },
+    )
+    if (emojiOpen) EmojiPanel(colors) { e -> typed(text + e) }
+    }
+}
+
+/** Emojis to type with one tap (the keyboard's own are there too). */
+private val EMOJIS = listOf(
+    "😀", "😂", "🥰", "😍", "😘", "😊", "😉", "😎", "🤗", "🤔", "😴", "😢", "😭", "😡", "😮", "🥳",
+    "👍", "👎", "👏", "🙏", "💪", "👋", "🤝", "✌️", "❤️", "💙", "💚", "💛", "💔", "⭐", "🔥", "🎉",
+    "🎂", "🎁", "⚽", "🎮", "📚", "✏️", "🏠", "🚗", "🍕", "🍦", "🌙", "☀️", "🌧", "⏰", "✅", "❌",
+)
+
+@Composable
+private fun EmojiPanel(colors: ComposerColors, onPick: (String) -> Unit) {
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        androidx.compose.foundation.lazy.grid.GridCells.Fixed(8),
+        Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(18.dp)).background(colors.field),
+    ) {
+        items(EMOJIS.size) { i ->
+            Box(Modifier.size(44.dp).clickable { onPick(EMOJIS[i]) }, contentAlignment = Alignment.Center) {
+                Text(EMOJIS[i], style = MaterialTheme.typography.titleLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatComposerRow(
+    text: String,
+    onText: (String) -> Unit,
+    placeholder: String,
+    busy: Boolean,
+    colors: ComposerColors,
+    onSend: () -> Unit,
+    attachments: List<Pair<String, () -> Unit>>,
+    onVoice: (ByteArray, Int) -> Unit,
+    micAllowed: () -> Boolean,
+    askMic: () -> Unit,
+    onNote: (String) -> Unit,
+    emojiOpen: Boolean,
+    toggleEmoji: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -185,12 +246,18 @@ fun ChatComposer(
                 Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
                     if (text.isEmpty()) Text(placeholder, color = colors.hint, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                     BasicTextField(
-                        text, { onText(it.take(500)) }, Modifier.fillMaxWidth().heightIn(max = 120.dp),
+                        text, { onText(it) }, Modifier.fillMaxWidth().heightIn(max = 120.dp),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onField),
                         cursorBrush = SolidColor(colors.button), maxLines = 5,
                     )
                 }
-                Box {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).clickable { toggleEmoji() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (emojiOpen) "⌨" else "☺", color = colors.icon, style = MaterialTheme.typography.titleLarge)
+                }
+                if (attachments.isNotEmpty()) Box {
                     Box(
                         Modifier.size(44.dp).clip(CircleShape).clickable(enabled = !busy) { menu = true },
                         contentAlignment = Alignment.Center,
@@ -198,8 +265,9 @@ fun ChatComposer(
                         Icon(painterResource(R.drawable.chat_attach), "فرستادن عکس", Modifier.size(24.dp), tint = colors.icon)
                     }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("📷  گرفتن عکس با دوربین") }, { menu = false; onCamera() })
-                        DropdownMenuItem({ Text("🖼  انتخاب از گالری") }, { menu = false; onGallery() })
+                        for ((label, action) in attachments) {
+                            DropdownMenuItem({ Text(label) }, { menu = false; action() })
+                        }
                     }
                 }
             }

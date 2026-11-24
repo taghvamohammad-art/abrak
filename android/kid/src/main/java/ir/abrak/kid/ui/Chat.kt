@@ -32,6 +32,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import ir.abrak.ui.ChatColors
+import ir.abrak.ui.ChatFiles
+import ir.abrak.ui.ChatMessages
+import ir.abrak.ui.ChatReplyBar
+import ir.abrak.ui.ChatSearchBar
+import ir.abrak.ui.chatRows
+import ir.abrak.ui.rememberChatUiState
+import ir.abrak.ui.typingText
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +74,9 @@ import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
+/** A send that stopped before reaching the server, with the reason to show. */
+private class NotSent(message: String) : Exception(message)
+
 /** Quick replies so a young child can answer without typing. */
 private val QUICK = listOf("بیا دنبالم", "رسیدم", "کارت دارم", "باشه 👍")
 
@@ -82,84 +93,80 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
+    val chat = rememberChatUiState()
 
     DisposableEffect(Unit) {
         app.chatVisible = true
         onDispose { app.chatVisible = false }
     }
     LaunchedEffect(Unit) { app.loadMessages() }
+    LaunchedEffect(Unit) { app.typingEvents.collect { chat.showTyping(it) } }
     // Seen while on screen: mark parent messages read and jump to the newest.
     LaunchedEffect(messages.size, messages.lastOrNull()?.read) {
-        if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex)
+        chat.typing = null
+        if (messages.isNotEmpty() && chat.query == null) list.animateScrollToItem(chatRows(messages) - 1)
         app.markMessagesRead()
+    }
+
+    /** Runs a send; [what] gets the message replied to and the caption. */
+    fun sendWith(failText: String, what: suspend (replyTo: String?, caption: String) -> Unit) {
+        if (sending) return
+        val reply = chat.replyTo?.id
+        val caption = text.trim()
+        sending = true
+        error = null
+        scope.launch {
+            try {
+                what(reply, caption)
+                text = ""
+                chat.done()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NotSent) {
+                error = e.message
+            } catch (e: ir.abrak.core.ApiException) {
+                error = if (e.code == 400) "$failText (شاید خیلی بزرگه یا پیام‌های قبلی هنوز خونده نشده)" else failText
+            } catch (e: Exception) {
+                error = "اینترنت وصل نیست، $failText"
+            } finally {
+                sending = false
+            }
+        }
     }
 
     // Gallery picker (Android's own; nothing to install). The picture is
     // shrunk on the phone and sent with whatever is typed as its caption.
+    val ctx = LocalContext.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null || sending) return@rememberLauncherForActivityResult
-        sending = true
-        error = null
-        scope.launch {
-            try {
-                val jpeg = Photos.shrink(app, uri)
-                app.sendPhoto(jpeg, text.trim())
-                text = ""
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ir.abrak.core.ApiException) {
-                error = if (e.code == 400) "عکس نرفت (شاید خیلی بزرگه)" else "عکس نرفت"
-            } catch (e: Exception) {
-                error = "اینترنت وصل نیست، عکس نرفت"
-            } finally {
-                sending = false
-            }
-        }
+        if (uri != null) sendWith("عکس نرفت") { reply, caption -> app.sendPhoto(Photos.shrink(app, uri), caption, reply) }
+    }
+    fun sendPicked(uri: Uri, fallback: String) = sendWith("فایل نرفت") { reply, caption ->
+        val (f, why) = ChatFiles.read(ctx, uri, fallback)
+        if (f == null) throw NotSent(why ?: "فایل نرفت")
+        app.sendFile(f.bytes, f.name, f.mime, caption, reply)
+    }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) sendPicked(uri, "video.mp4")
+    }
+    val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) sendPicked(uri, "file")
     }
 
     var camera by remember { mutableStateOf(false) }
-    fun sendJpeg(jpeg: ByteArray) {
-        sending = true
-        error = null
-        scope.launch {
-            try {
-                app.sendPhoto(jpeg, text.trim())
-                text = ""
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ir.abrak.core.ApiException) {
-                error = if (e.code == 400) "عکس نرفت (شاید خیلی بزرگه)" else "عکس نرفت"
-            } catch (e: Exception) {
-                error = "اینترنت وصل نیست، عکس نرفت"
-            } finally {
-                sending = false
-            }
-        }
-    }
     if (camera) CameraDialog(onClose = { camera = false }) { jpeg ->
         camera = false
-        sendJpeg(jpeg)
+        sendWith("عکس نرفت") { reply, caption -> app.sendPhoto(jpeg, caption, reply) }
     }
 
     fun send(t: String) {
         val body = t.trim()
         if (body.isEmpty() || sending) return
-        sending = true
-        error = null
-        scope.launch {
-            try {
-                app.sendMessage(body)
-                text = ""
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ir.abrak.core.ApiException) {
-                error = if (e.code == 400) "پیام‌های قبلی هنوز خونده نشده" else "پیام نرفت"
-            } catch (e: Exception) {
-                error = "اینترنت وصل نیست، پیام نرفت"
-            } finally {
-                sending = false
-            }
+        val editing = chat.editing
+        if (editing != null) {
+            sendWith("ویرایش نشد") { _, _ -> app.editMessage(editing.id, body) }
+            return
         }
+        sendWith("پیام نرفت") { reply, _ -> app.sendMessage(body, reply) }
     }
 
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
@@ -178,19 +185,43 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
         kid -> Palette.SkyButton
         else -> MaterialTheme.colorScheme.surface
     }
+    val colors = ChatColors(
+        mine = bubbleMine, onMine = onMine, theirs = bubbleTheirs, onTheirs = Color.White,
+        accent = if (light) Palette.Navy else Palette.Lemon,
+        faint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    fun nameOf(m: ChatMessage) = if (m.from == "child") "خودت" else m.author.ifBlank { "بابا یا مامان" }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (messages.isEmpty()) item {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChatSearchBar(chat, colors)
+        ChatMessages(
+            messages = messages, state = chat, list = list, colors = colors,
+            isMine = { it.from == "child" },
+            authorLabel = { m -> if (m.from == "parent") m.author else null },
+            displayName = ::nameOf,
+            myKey = "child",
+            fetchPhoto = { app.photo(it.photo) },
+            fetchVoice = { app.voice(it.voice) },
+            fetchFile = { app.file(it.file) },
+            onReact = { m, e -> scope.launch { runCatching { app.react(m.id, e) }.onFailure { error = "واکنش نرفت" } } },
+            onDelete = { m -> scope.launch { runCatching { app.deleteMessage(m.id) }.onFailure { error = "حذف نشد" } } },
+            onEdit = { m -> text = m.text },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            empty = {
                 Text(
                     "هر چی بنویسی برای بابا و مامان فرستاده می‌شه.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                 )
-            }
-            items(messages, key = { it.id }) { m -> Bubble(m, bubbleMine, onMine, bubbleTheirs, { app.photo(m.photo) }, { app.voice(m.voice) }) }
-        }
+            },
+        )
+        typingText(chat.typing)?.let { Text(it, color = colors.accent, style = MaterialTheme.typography.labelLarge) }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "🔍", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(bubbleTheirs)
+                    .clickable { chat.query = if (chat.query == null) "" else null }.padding(horizontal = 14.dp, vertical = 9.dp),
+            )
             for (q in QUICK) {
                 Text(
                     q, color = Color.White, style = MaterialTheme.typography.labelLarge,
@@ -200,13 +231,13 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
             }
         }
         error?.let { Text(it, color = Palette.Peach, style = MaterialTheme.typography.bodyMedium) }
-        val ctx = LocalContext.current
         val recordMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             error = if (ok) "حالا دکمه‌ی میکروفون رو نگه دار و حرف بزن" else "برای پیام صوتی، اجازه‌ی میکروفون لازمه"
         }
+        ChatReplyBar(chat, ::nameOf, colors, onCancelEdit = { text = "" })
         ChatComposer(
             text = text, onText = { text = it },
-            placeholder = "پیام به بابا و مامان",
+            placeholder = if (chat.editing != null) "ویرایش پیام" else "پیام به بابا و مامان",
             busy = sending,
             colors = ComposerColors(
                 field = if (light) Color.White else MaterialTheme.colorScheme.surface,
@@ -216,63 +247,31 @@ fun ChatPanel(modifier: Modifier = Modifier, kid: Boolean) {
                 button = bubbleMine, onButton = onMine,
             ),
             onSend = { send(text) },
-            onGallery = {
-                runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    .onFailure { error = "الان نمی‌شه عکس انتخاب کرد" }
-            },
-            onCamera = { camera = true },
-            onVoice = { bytes, ms ->
-                sending = true
-                error = null
-                scope.launch {
-                    try {
-                        app.sendVoice(bytes, ms)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: ir.abrak.core.ApiException) {
-                        error = if (e.code == 400) "پیام صوتی نرفت (شاید خیلی طولانیه)" else "پیام صوتی نرفت"
-                    } catch (e: Exception) {
-                        error = "اینترنت وصل نیست، پیام صوتی نرفت"
-                    } finally {
-                        sending = false
-                    }
-                }
-            },
+            attachments = listOf(
+                "📷  عکس با دوربین" to { camera = true },
+                "🖼  عکس از گالری" to {
+                    runCatching { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        .onFailure { error = "الان نمی‌شه عکس انتخاب کرد" }
+                    Unit
+                },
+                "🎬  ویدیو از گالری" to {
+                    runCatching { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+                        .onFailure { error = "الان نمی‌شه ویدیو انتخاب کرد" }
+                    Unit
+                },
+                "📎  فایل" to {
+                    runCatching { pickFile.launch(arrayOf("*/*")) }.onFailure { error = "الان نمی‌شه فایل انتخاب کرد" }
+                    Unit
+                },
+            ),
+            onVoice = { bytes, ms -> sendWith("پیام صوتی نرفت") { reply, _ -> app.sendVoice(bytes, ms, reply) } },
             micAllowed = { ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED },
             askMic = { recordMic.launch(Manifest.permission.RECORD_AUDIO) },
             onNote = { error = it },
+            onTyping = { scope.launch { app.typing() } },
         )
     }
 }
-
-@Composable
-private fun Bubble(m: ChatMessage, mine: Color, onMine: Color, theirs: Color, fetch: suspend () -> ByteArray, fetchVoice: suspend () -> ByteArray) {
-    val fromMe = m.from == "child"
-    // Layout is right-to-left: Start is the right edge, where my messages go.
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (fromMe) Alignment.CenterStart else Alignment.CenterEnd) {
-        Column(
-            Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(18.dp)).background(if (fromMe) mine else theirs)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            if (!fromMe && m.author.isNotBlank()) {
-                Text(m.author, style = MaterialTheme.typography.labelMedium, color = Palette.Lilac)
-            }
-            if (m.photo.isNotEmpty()) ChatPhoto(m.photo, fetch, Modifier.padding(vertical = 4.dp))
-            if (m.voice.isNotEmpty()) ChatVoice(m.voice, m.voiceMs, fetchVoice, if (fromMe) onMine else Color.White, Modifier.padding(vertical = 4.dp))
-            if (m.text.isNotBlank()) Text(m.text, style = MaterialTheme.typography.bodyLarge, color = if (fromMe) onMine else Color.White)
-            val meta = listOfNotNull(clock(m.created), if (fromMe && m.read) "دیده شد" else null).joinToString(" · ")
-            if (meta.isNotEmpty()) {
-                Text(meta, style = MaterialTheme.typography.labelSmall, color = (if (fromMe) onMine else Color.White).copy(alpha = 0.7f))
-            }
-        }
-    }
-}
-
-private fun clock(created: String): String? = runCatching {
-    val t = OffsetDateTime.parse(created).atZoneSameInstant(ZoneId.systemDefault())
-    Fa.digits("%02d:%02d".format(java.util.Locale.ROOT, t.hour, t.minute))
-}.getOrNull()
 
 /**
  * Call buttons: first an in-app call to each parent (works on Wi-Fi, without

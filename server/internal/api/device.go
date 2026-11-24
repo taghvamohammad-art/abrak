@@ -116,6 +116,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 	var ver int64
 	var familyID string
 	var alerted, update bool
+	var pin string
 	now := s.cfg.Now()
 	err := s.st.Update(func(st *model.State) error {
 		dev := st.Devices[d.ID]
@@ -166,6 +167,8 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 		dev.OfflineAlerted = false
 		update = dev.UpdateWanted
 		dev.UpdateWanted = false
+		pin = dev.PendingPin
+		dev.PendingPin = ""
 		dev.AppliedVer = hb.PolicyVersion
 		if hb.Mode == "full" || hb.Mode == "light" {
 			dev.Mode = hb.Mode
@@ -193,6 +196,9 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 	resp := map[string]any{"server_time": now.UnixMilli(), "policy_version": ver}
 	if update {
 		resp["update"] = true
+	}
+	if pin != "" {
+		resp["new_pin"] = pin
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

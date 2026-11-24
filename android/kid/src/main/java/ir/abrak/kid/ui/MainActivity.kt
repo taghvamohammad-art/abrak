@@ -509,6 +509,50 @@ private fun InstallWindowRow(app: KidApp) {
     }
 }
 
+/** "تغییر رمز": a new parent-mode PIN, typed twice (the old one was just entered to get here). */
+@Composable
+private fun ChangePinRow(app: KidApp) {
+    var open by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var pin2 by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf<String?>(null) }
+    if (!open) {
+        OutlinedButton({ open = true; note = null }, Modifier.fillMaxWidth()) { Text("تغییر رمز") }
+        note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val digits = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+        OutlinedTextField(
+            pin, { pin = Fa.toLatinDigits(it).filter(Char::isDigit).take(8); note = null },
+            label = { Text("رمز جدید (۴ تا ۸ رقم)") }, singleLine = true, keyboardOptions = digits,
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            pin2, { pin2 = Fa.toLatinDigits(it).filter(Char::isDigit).take(8); note = null },
+            label = { Text("تکرار رمز جدید") }, singleLine = true, keyboardOptions = digits,
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+        )
+        note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({
+                when {
+                    pin.length < 4 -> note = "رمز حداقل ۴ رقم باشد"
+                    pin != pin2 -> note = "دو رمز یکی نیستند"
+                    else -> {
+                        app.store.setPin(pin)
+                        open = false
+                        pin = ""
+                        pin2 = ""
+                        note = "رمز عوض شد"
+                    }
+                }
+            }) { Text("ذخیره‌ی رمز") }
+            TextButton({ open = false; pin = ""; pin2 = ""; note = null }) { Text("انصراف") }
+        }
+    }
+}
+
 @Composable
 fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -529,6 +573,7 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
                     })
                 }
                 InstallWindowRow(app)
+                ChangePinRow(app)
                 OutlinedButton({ scope.launch { app.refreshPolicy(); app.heartbeat() } }, Modifier.fillMaxWidth()) { Text("همگام‌سازی الان") }
                 OutlinedButton({
                     updateMsg = "در حال بررسی…"

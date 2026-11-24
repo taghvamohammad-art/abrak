@@ -84,6 +84,22 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 | POST | /api/v1/alerts/{id}/ack | | |
 | GET | /api/v1/parent/events | | SSE: `status`, `request`, `alert`, `message`, `location`, `call`, `call_signal` |
 
+**Messenger:** on every chat (a child's, from either side, and the parents'):
+
+| Method | Path (parent; device: `/api/v1/device/…`) | Body | Notes |
+|---|---|---|---|
+| POST | …/messages | `{text, reply_to?}` | `reply_to` also as a query parameter on photos, voices and files |
+| PATCH | …/messages/{mid} | `{text}` | edit your own text message → `edited` |
+| DELETE | …/messages/{mid} | | delete your own message for everyone → `deleted`, text and file gone |
+| POST | …/messages/{mid}/react | `{emoji}` | one reaction per person in `reactions` (`child` or a parent id → emoji); `""` takes it back |
+| POST | …/files?name=&text= | raw file | a document or video, ≤ 25 MB; `file`, `file_name`, `file_size`, `file_mime` |
+| GET | …/files/{file} | | the file (seekable, so a video can start at once) |
+| POST | …/typing | | SSE `typing` event to the other side, with `name` (and `by` for a parent) |
+
+(Parent paths are `/api/v1/children/{id}/…`, with `{id}` = `parents` for the parents' chat.)
+
+**Parent-mode PIN reset:** `POST /api/v1/devices/{id}/pin {pin}` (4–8 digits). Held on the server only until the device's next heartbeat, which answers `new_pin` once; the SSE event `pin` makes the device send that heartbeat at once.
+
 **Parents' chat:** the path id `parents` in place of a child id, on `messages`, `messages/read`, `photos` and `voices`, is the parents' own chat (children never see it). Each message carries `parent_id`; "read" means seen by the other parent. `GET /api/v1/family` reports `parents_unread`; the SSE `message` event has `child_id: "parents"`.
 
 **Family admin:** the parent who set the family up (`Family.admin_id`; for older data the server owner, else the earliest parent). Only the admin removes parents or unpairs phones; every parent can do everything else.

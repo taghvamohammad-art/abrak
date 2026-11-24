@@ -22,4 +22,5 @@ dependencies {
     api("androidx.compose.material3:material3")
     api("androidx.compose.foundation:foundation")
     implementation(project(":core"))
+    implementation("androidx.core:core-ktx:1.15.0")
 }

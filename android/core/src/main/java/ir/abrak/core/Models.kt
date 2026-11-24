@@ -71,16 +71,33 @@ data class ChatMessage(
     /** Id of a voice message (AAC in MP4) and its length in ms. */
     val voice: String = "",
     @SerialName("voice_ms") val voiceMs: Int = 0,
+    /** Id of an attached file or video, its name, size and type. */
+    val file: String = "",
+    @SerialName("file_name") val fileName: String = "",
+    @SerialName("file_size") val fileSize: Long = 0,
+    @SerialName("file_mime") val fileMime: String = "",
+    /** The message this one answers. */
+    @SerialName("reply_to") val replyTo: String = "",
+    val edited: Boolean = false,
+    /** Deleted by its writer: nothing left to show but the fact. */
+    val deleted: Boolean = false,
+    /** who → emoji; who is "child" or a parent's id. */
+    val reactions: Map<String, String> = emptyMap(),
     val created: String = "",
     val read: Boolean = false,
-)
+) {
+    val isVideo: Boolean get() = file.isNotEmpty() && fileMime.startsWith("video/")
+}
 
 /** One line for notifications and pop-ups: "📷 عکس" for a picture without caption. */
 val ChatMessage.preview: String
     get() = when {
-        photo.isEmpty() -> text
-        text.isBlank() -> "📷 عکس"
-        else -> "📷 $text"
+        deleted -> "پیام حذف‌شده"
+        photo.isNotEmpty() -> "📷 " + text.ifBlank { "عکس" }
+        voice.isNotEmpty() -> "🎤 پیام صوتی"
+        isVideo -> "🎬 " + text.ifBlank { "ویدیو" }
+        file.isNotEmpty() -> "📎 " + fileName.ifBlank { "فایل" }
+        else -> text
     }
 
 @Serializable
@@ -302,6 +319,8 @@ data class HeartbeatResponse(
     @SerialName("policy_version") val policyVersion: Long,
     /** A parent asked this phone to update ابرک now. */
     val update: Boolean = false,
+    /** A new parent-mode PIN set from کودک‌بان (delivered once). */
+    @SerialName("new_pin") val newPin: String = "",
 )
 
 @Serializable
@@ -321,6 +340,8 @@ data class ServerEvent(
     val data: kotlinx.serialization.json.JsonElement? = null,
     val name: String = "",
     val ice: List<IceServer> = emptyList(),
+    /** typing: the parent who is typing (their own app ignores it). */
+    val by: String = "",
 )
 
 /** One STUN/TURN server for a call (credentials are short-lived). */

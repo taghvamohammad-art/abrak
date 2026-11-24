@@ -12,7 +12,7 @@ import (
 // changed, refetch"); clients always fetch the authoritative state over the
 // normal API, so a lost event never loses data.
 type Event struct {
-	Type    string `json:"type"` // policy | request | alert | status | message | call | call_signal
+	Type    string `json:"type"` // policy | request | alert | status | message | typing | call | call_signal
 	Version int64  `json:"version,omitempty"`
 	ChildID string `json:"child_id,omitempty"`
 
@@ -25,6 +25,8 @@ type Event struct {
 	Ice    json.RawMessage `json:"ice,omitempty"`  // call: ICE servers for the callee
 	// ForParent limits a family event to one parent (a child calling them).
 	ForParent string `json:"for_parent,omitempty"`
+	// By: the parent who caused it (typing), so their own app can ignore it.
+	By string `json:"by,omitempty"`
 }
 
 type Hub struct {
