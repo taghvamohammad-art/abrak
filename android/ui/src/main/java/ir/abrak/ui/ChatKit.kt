@@ -467,7 +467,7 @@ private fun MessageMenu(
                 }
             }
             MenuItem("↩  پاسخ", onReply)
-            if (m.text.isNotBlank()) MenuItem("⧉  کپی متن") { clip.setText(AnnotatedString(m.text)); onDismiss() }
+            if (m.text.isNotBlank()) MenuItem("⧉  کپی متن", { clip.setText(AnnotatedString(m.text)); onDismiss() })
             val plainText = m.photo.isEmpty() && m.voice.isEmpty() && m.file.isEmpty()
             if (mine && plainText) MenuItem("✎  ویرایش", onEdit)
             if (mine) MenuItem("🗑  حذف برای همه", onDelete, Color(0xFFE5484D))
