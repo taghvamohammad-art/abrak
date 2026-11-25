@@ -94,6 +94,41 @@ object Calls {
 
     val active: Boolean get() = _state.value?.let { it.phase != CallPhase.ENDED } == true
 
+    /**
+     * Phone at the ear: the proximity sensor turns the screen off (no cheek
+     * taps on "end" or "mute"), like a normal phone call. Held while the call
+     * is placed or talking and the sound is not on the loudspeaker.
+     */
+    private var proximity: android.os.PowerManager.WakeLock? = null
+
+    init {
+        scope.launch {
+            _state.collect { s ->
+                val ear = s != null && !s.speaker &&
+                    (s.phase == CallPhase.RINGING_OUT || s.phase == CallPhase.CONNECTING || s.phase == CallPhase.CONNECTED)
+                setProximity(ear)
+            }
+        }
+    }
+
+    private fun setProximity(on: Boolean) {
+        val held = proximity?.isHeld == true
+        if (on == held) return
+        if (!on) {
+            // Wait for the face to move away before the screen comes back.
+            runCatching { proximity?.release(android.os.PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY) }
+            return
+        }
+        val pm = ctx?.getSystemService(android.os.PowerManager::class.java) ?: return
+        if (!pm.isWakeLockLevelSupported(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+        if (proximity == null) {
+            proximity = pm.newWakeLock(android.os.PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "abrak:call-ear")
+                .apply { setReferenceCounted(false) }
+        }
+        // Safety cap; renewed on the next state change of a long call.
+        runCatching { proximity?.acquire(3 * 60 * 60 * 1000L) }
+    }
+
     /** We called and the server accepted: ring until the other side answers. */
     fun outgoing(context: Context, callId: String, peer: String, iceServers: List<IceServer>, sig: CallSignaling) {
         if (active) return
