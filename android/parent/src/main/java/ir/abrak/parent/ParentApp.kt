@@ -73,6 +73,11 @@ class ParentApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The incoming-call notification goes as soon as it stops ringing
+        // (answered, declined from the notification, or hung up by the caller).
+        scope.launch {
+            ir.abrak.core.Calls.state.collect { if (it?.phase != ir.abrak.core.CallPhase.RINGING_IN) cancelCallNotification() }
+        }
         store = ParentStore(this)
         discovery = Discovery(this)
         updater = Updater(this, versionCode()) { discovery.current }
@@ -331,17 +336,7 @@ class ParentApp : Application() {
         val full = android.app.PendingIntent.getActivity(
             this, 11, intent, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = androidx.core.app.NotificationCompat.Builder(this, Notifier.CH_CALLS)
-            .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(ir.abrak.core.Calls.state.value?.peer ?: "تماس")
-            .setContentText("زنگ می‌زند…")
-            .setContentIntent(full)
-            .setFullScreenIntent(full, true)
-            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_CALL)
-            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MAX)
-            .setOngoing(true)
-            .setTimeoutAfter(50_000)
-            .build()
+        val n = ir.abrak.ui.IncomingCall.notification(this, Notifier.CH_CALLS, R.drawable.ic_stat, ir.abrak.core.Calls.state.value?.peer ?: "تماس", full)
         runCatching { nm.notify(NOTIF_CALL, n) }
     }
 

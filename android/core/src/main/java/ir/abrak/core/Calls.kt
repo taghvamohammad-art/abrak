@@ -518,6 +518,46 @@ object Calls {
         runCatching {
             c.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 900), 0))
         }
+        listenForSilence(c)
+    }
+
+    // ---- silencing the ring like a phone call, also from outside the call screen ----
+
+    private var volumeKeys: android.media.session.MediaSession? = null
+    private var screenOff: android.content.BroadcastReceiver? = null
+
+    /**
+     * While it rings: a volume key (through a media session that takes the
+     * volume keys, wherever the user is) or the power button (the screen
+     * going off) silences the ring, as with the phone's own calls.
+     */
+    private fun listenForSilence(c: Context) {
+        runCatching {
+            volumeKeys = android.media.session.MediaSession(c, "abrak-ring").apply {
+                setPlaybackToRemote(object : android.media.VolumeProvider(VOLUME_CONTROL_RELATIVE, 10, 5) {
+                    override fun onAdjustVolume(direction: Int) = silenceRinging()
+                })
+                setPlaybackState(
+                    android.media.session.PlaybackState.Builder()
+                        .setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f).build(),
+                )
+                isActive = true
+            }
+        }
+        runCatching {
+            val r = object : android.content.BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: android.content.Intent) = silenceRinging()
+            }
+            c.registerReceiver(r, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
+            screenOff = r
+        }
+    }
+
+    private fun stopListeningForSilence() {
+        runCatching { volumeKeys?.release() }
+        volumeKeys = null
+        screenOff?.let { r -> runCatching { ctx?.unregisterReceiver(r) } }
+        screenOff = null
     }
 
     private fun startRingback() {
@@ -527,6 +567,7 @@ object Calls {
     }
 
     private fun stopTones() {
+        stopListeningForSilence()
         runCatching { ringtone?.stop() }
         ringtone = null
         runCatching { ringback?.stopTone(); ringback?.release() }
