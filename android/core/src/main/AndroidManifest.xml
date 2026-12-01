@@ -23,6 +23,10 @@
         <receiver
             android:name="ir.abrak.core.InstallResultReceiver"
             android:exported="false" />
+        <!-- «رد تماس» and «بی‌صدا» on the incoming-call notification. -->
+        <receiver
+            android:name="ir.abrak.core.CallActionReceiver"
+            android:exported="false" />
         <!-- Keeps the microphone while a call runs and the screen goes elsewhere. -->
         <service
             android:name="ir.abrak.core.CallService"
