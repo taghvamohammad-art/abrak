@@ -519,7 +519,12 @@ object Calls {
             c.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 900), 0))
         }
         listenForSilence(c)
+        // Also as a "phone call" to Android: volume/power silence it from anywhere.
+        CallTelecom.ringing(c, _state.value?.peer.orEmpty())
     }
+
+    /** Opens the app's call screen (set by each app), e.g. after answering from a headset. */
+    var showCallScreen: (() -> Unit)? = null
 
     // ---- silencing the ring like a phone call, also from outside the call screen ----
 
@@ -568,6 +573,7 @@ object Calls {
 
     private fun stopTones() {
         stopListeningForSilence()
+        CallTelecom.stop()
         runCatching { ringtone?.stop() }
         ringtone = null
         runCatching { ringback?.stopTone(); ringback?.release() }
