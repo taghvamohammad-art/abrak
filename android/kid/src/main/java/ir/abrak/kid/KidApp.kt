@@ -268,6 +268,9 @@ class KidApp : Application() {
                 ),
             )
             store.syncTime(r.serverTime)
+            // A TV's own clock too (no NTP in Iran). Phones keep theirs: they
+            // get the time from the mobile network and may travel to other zones.
+            if (isTv) admin.syncClock(r.serverTime, store.policy?.timezone ?: "Asia/Tehran")
             _state.value = _state.value.copy(online = true)
             if (r.policyVersion > policy.version) refreshPolicy(r.policyVersion)
             if (r.update) scope.launch { updateNow() }

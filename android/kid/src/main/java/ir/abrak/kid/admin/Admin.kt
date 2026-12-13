@@ -164,6 +164,28 @@ class Admin(context: Context) {
      * Called every tick, so the window closes on time by itself. New apps still
      * stay closed until the parent approves them in کودک‌بان.
      */
+    /**
+     * Sets the device's clock (and time zone) from the server when it is off
+     * by more than a minute. TVs in Iran can't reach Google's time servers, so
+     * their clock drifts or resets to a date years back after a power cut.
+     * Device owner only; "automatic time" is switched off so Android doesn't
+     * undo it (it couldn't reach the time servers anyway).
+     */
+    fun syncClock(serverMs: Long, zoneId: String) {
+        if (!isOwner || android.os.Build.VERSION.SDK_INT < 28 || serverMs <= 0) return
+        runCatching {
+            if (java.util.TimeZone.getDefault().id != zoneId) dpm.setTimeZone(component, zoneId)
+        }.onFailure { Log.w(TAG, "time zone: ${it.message}") }
+        if (kotlin.math.abs(System.currentTimeMillis() - serverMs) < 60_000) return
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 30) dpm.setAutoTimeEnabled(component, false)
+            else dpm.setGlobalSetting(component, android.provider.Settings.Global.AUTO_TIME, "0")
+            if (android.os.Build.VERSION.SDK_INT >= 30) dpm.setAutoTimeZoneEnabled(component, false)
+            else dpm.setGlobalSetting(component, android.provider.Settings.Global.AUTO_TIME_ZONE, "0")
+            if (!dpm.setTime(component, serverMs)) Log.w(TAG, "setTime refused")
+        }.onFailure { Log.w(TAG, "clock: ${it.message}") }
+    }
+
     fun syncInstallWindow() {
         if (!isOwner) return
         val open = System.currentTimeMillis() < KidApp.get(ctx).store.installUntil
