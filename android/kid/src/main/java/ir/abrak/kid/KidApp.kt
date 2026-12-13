@@ -72,6 +72,7 @@ class KidApp : Application() {
         scope.launch {
             ir.abrak.core.Calls.state.collect { if (it?.phase != ir.abrak.core.CallPhase.RINGING_IN) cancelCallNotification() }
         }
+        ir.abrak.core.Calls.showCallScreen = { openCallScreen() }
         store = KidStore(this)
         discovery = Discovery(this)
         admin = Admin(this)
