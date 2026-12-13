@@ -113,10 +113,15 @@ class KidApp : Application() {
         val start = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
         // Parents watching: their time is not the child's, and nothing is limited.
         if (policy.freeFrom > 0) store.noteFreeWindow(policy.freeFrom, policy.freeUntil)
+        // Usage events carry the device's own clock, which on a TV in Iran is
+        // often wrong (its time servers are blocked). "Today" and the parents'
+        // windows are in server time, so turn them into device time first;
+        // otherwise a clock running behind counts nothing until its own
+        // midnight, and one running ahead counts yesterday too.
         val skew = nowMs - System.currentTimeMillis()
         val excluded = store.freeWindows().map { (it.first - skew)..(it.second - skew) }
         val free = policy.freeUntil > nowMs
-        val usage = if (access) tracker.today(start, System.currentTimeMillis(), excluded) else UsageTracker.Usage(emptyMap(), null)
+        val usage = if (access) tracker.today(start - skew, System.currentTimeMillis(), excluded) else UsageTracker.Usage(emptyMap(), null)
 
         val apps = catalog.launchable()
         val launchable = apps.map { it.pkg }.toSet()
