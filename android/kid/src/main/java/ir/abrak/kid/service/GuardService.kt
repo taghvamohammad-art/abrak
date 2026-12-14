@@ -145,7 +145,7 @@ class GuardService : LifecycleService() {
                         "locate" -> app.scope.launch { app.answerLocate() }
                         "typing" -> app.onTyping(ev.name)
                         // A new parent-mode PIN waits on the server: collect it now.
-                        "pin" -> app.scope.launch { app.heartbeat() }
+                        "pin", "uninstall" -> app.scope.launch { app.heartbeat() }
                         "call", "call_signal" -> app.onCallEvent(ev)
                     }
                 }

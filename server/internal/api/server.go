@@ -113,6 +113,7 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/v1/devices/{id}", s.parent(s.handleDeleteDevice))
 	m.HandleFunc("POST /api/v1/devices/{id}/update", s.parent(s.handleUpdateDevice))
 	m.HandleFunc("POST /api/v1/devices/{id}/pin", s.parent(s.handleSetDevicePin))
+	m.HandleFunc("POST /api/v1/children/{id}/uninstall", s.parent(s.handleUninstallApp))
 	m.HandleFunc("POST /api/v1/children/{id}/locate", s.parent(s.handleLocate))
 	m.HandleFunc("GET /api/v1/calls/ice", s.parent(s.handleParentICE))
 	m.HandleFunc("POST /api/v1/children/{id}/calls", s.parent(s.handleParentCall))

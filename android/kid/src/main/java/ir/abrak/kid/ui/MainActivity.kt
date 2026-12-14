@@ -491,7 +491,7 @@ private fun InstallWindowRow(app: KidApp) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("نصب فایل APK")
+                Text("نصب و حذف برنامه")
                 Text(
                     if (open) "باز است تا ${Fa.num(((until - now + 59_999) / 60_000).toInt())} دقیقه‌ی دیگر" else "بسته است",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -502,7 +502,7 @@ private fun InstallWindowRow(app: KidApp) {
         }
         if (open) {
             Text(
-                "اگر اندروید پرسید، به همان برنامه (مثلاً تلگرام یا فایل‌ها) اجازه‌ی «نصب برنامه‌های ناشناس» بدهید. اپ تازه تا تأیید شما در کودک‌بان بسته می‌ماند.",
+                "نصب: اگر اندروید پرسید، به همان برنامه (مثلاً تلگرام یا فایل‌ها) اجازه‌ی «نصب برنامه‌های ناشناس» بدهید؛ اپ تازه تا تأیید شما در کودک‌بان بسته می‌ماند. حذف: تنظیمات ← برنامه‌ها ← برنامه را انتخاب کنید ← حذف نصب. از کودک‌بان هم می‌شود حذف کرد.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

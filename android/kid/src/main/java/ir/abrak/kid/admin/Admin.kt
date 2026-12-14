@@ -83,7 +83,6 @@ class Admin(context: Context) {
             UserManager.DISALLOW_ADD_USER,
             UserManager.DISALLOW_ADD_MANAGED_PROFILE,
             UserManager.DISALLOW_CONFIG_DATE_TIME,
-            UserManager.DISALLOW_APPS_CONTROL,
         )
         installWindow = null
         syncInstallWindow()
@@ -91,7 +90,8 @@ class Admin(context: Context) {
         syncVpn(KidApp.get(ctx).store.policy?.rules?.blockVpnApps ?: true)
         for (r in restrictions) runCatching { dpm.addUserRestriction(component, r) }
             .onFailure { Log.w(TAG, "restriction $r: ${it.message}") }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // A TV's clock is set from the server instead (see syncClock).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !KidApp.get(ctx).isTv) {
             runCatching { dpm.setAutoTimeEnabled(component, true) }
             runCatching { dpm.setAutoTimeZoneEnabled(component, true) }
         }
@@ -186,14 +186,33 @@ class Admin(context: Context) {
         }.onFailure { Log.w(TAG, "clock: ${it.message}") }
     }
 
+    /**
+     * Removes [pkg] from the phone without asking (device owner), when a parent
+     * chose «حذف از گوشی» in کودک‌بان. Never ابرک itself.
+     */
+    fun uninstall(pkg: String) {
+        if (!isOwner || pkg == ctx.packageName) return
+        runCatching {
+            dpm.setUninstallBlocked(component, pkg, false)
+            dpm.setPackagesSuspended(component, arrayOf(pkg), false)
+            val pi = android.app.PendingIntent.getBroadcast(
+                ctx, pkg.hashCode(), android.content.Intent(ctx, ir.abrak.core.InstallResultReceiver::class.java),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            ctx.packageManager.packageInstaller.uninstall(pkg, pi.intentSender)
+        }.onFailure { Log.w(TAG, "uninstall $pkg: ${it.message}") }
+    }
+
     fun syncInstallWindow() {
         if (!isOwner) return
         val open = System.currentTimeMillis() < KidApp.get(ctx).store.installUntil
         if (installWindow == open) return
         installWindow = open
-        runCatching {
-            if (open) dpm.clearUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
-            else dpm.addUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        // The same PIN-opened window lets the parent install an APK and also
+        // uninstall apps (or clear their data) from Settings.
+        for (r in listOf(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, UserManager.DISALLOW_APPS_CONTROL)) runCatching {
+            if (open) dpm.clearUserRestriction(component, r)
+            else dpm.addUserRestriction(component, r)
         }.onFailure { Log.w(TAG, "install window: ${it.message}") }
     }
 

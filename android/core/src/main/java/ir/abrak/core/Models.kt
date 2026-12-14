@@ -321,6 +321,8 @@ data class HeartbeatResponse(
     val update: Boolean = false,
     /** A new parent-mode PIN set from کودک‌بان (delivered once). */
     @SerialName("new_pin") val newPin: String = "",
+    /** Apps a parent asked to remove from this phone. */
+    val uninstall: List<String> = emptyList(),
 )
 
 @Serializable

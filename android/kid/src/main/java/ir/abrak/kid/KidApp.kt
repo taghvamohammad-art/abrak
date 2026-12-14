@@ -276,6 +276,11 @@ class KidApp : Application() {
             if (r.update) scope.launch { updateNow() }
             // A parent set a new parent-mode PIN from کودک‌بان (it was forgotten).
             if (r.newPin.length in 4..8 && r.newPin.all(Char::isDigit)) store.setPin(r.newPin)
+            // A parent removed apps from this phone in کودک‌بان.
+            if (r.uninstall.isNotEmpty()) {
+                r.uninstall.forEach { admin.uninstall(it) }
+                scope.launch { kotlinx.coroutines.delay(5_000); reportApps() }
+            }
         } catch (e: ApiException) {
             if (e.code == 401) unpaired()
         } catch (e: Exception) {
