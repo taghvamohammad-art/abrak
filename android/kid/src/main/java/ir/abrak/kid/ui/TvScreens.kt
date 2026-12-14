@@ -40,7 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -153,8 +153,9 @@ fun TvButton(
     }
     Row(
         modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(if (focused) 24.dp else 0.dp, shape, ambientColor = Palette.NeonPink, spotColor = if (primary) Palette.NeonPink else Palette.NeonCyan)
+            // Scale without an offscreen layer and no elevation shadow: on some TV
+            // GPUs those left part of the label as a dark box («حالت ▮▮▮»).
+            .scale(scale)
             .clip(shape)
             .background(bg)
             .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else GlassLine, shape)
@@ -165,7 +166,7 @@ fun TvButton(
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
         if (icon != null) Icon(painterResource(icon), null, Modifier.size(24.dp), tint = Color.White)
-        Text(text, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1)
+        Text(text, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White), maxLines = 1, softWrap = false)
     }
 }
 
