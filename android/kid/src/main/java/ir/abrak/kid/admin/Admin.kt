@@ -203,9 +203,12 @@ class Admin(context: Context) {
         }.onFailure { Log.w(TAG, "uninstall $pkg: ${it.message}") }
     }
 
+    /** Set while a parent has the phone fully open from کودک‌بان («باز کردن کامل»). */
+    @Volatile var openedByParent = false
+
     fun syncInstallWindow() {
         if (!isOwner) return
-        val open = System.currentTimeMillis() < KidApp.get(ctx).store.installUntil
+        val open = openedByParent || System.currentTimeMillis() < KidApp.get(ctx).store.installUntil
         if (installWindow == open) return
         installWindow = open
         // The same PIN-opened window lets the parent install an APK and also
@@ -225,7 +228,8 @@ class Admin(context: Context) {
      * is always-on from the device owner and starts either way.
      * Called every tick with the current rule.
      */
-    fun syncVpn(block: Boolean) {
+    fun syncVpn(blockRule: Boolean) {
+        val block = blockRule && !openedByParent
         if (!isOwner || vpnBlocked == block) return
         vpnBlocked = block
         runCatching {

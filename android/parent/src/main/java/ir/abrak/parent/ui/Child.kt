@@ -155,20 +155,20 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             }
 
             // "Parents watching" on a TV: limits off, and the time isn't the child's.
+            // On a phone the same window opens it up completely, for the parent to use.
             val watching = d.freeUntil > System.currentTimeMillis()
-            if (tv && watching) {
+            val freeName = if (tv) "تماشای والدین" else "باز کردن کامل"
+            if (watching) {
                 Banner(
-                    "تماشای والدین تا ${untilText(d.freeUntil)} · محدودیت‌ها برداشته شده و این زمان از وقت بچه کم نمی‌شود.",
+                    "$freeName تا ${untilText(d.freeUntil)} · همه‌ی محدودیت‌های $thing برداشته شده و این زمان از وقت بچه کم نمی‌شود.",
                     Palette.GreenSoft, Palette.GreenText, "پایان",
-                ) { actions.run("محدودیت‌های تلویزیون برگشت") { app.call { it.parentsWatching(id, 0) }; load() } }
+                ) { actions.run("محدودیت‌های $thing برگشت") { app.call { it.parentsWatching(id, 0) }; load() } }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (tv) {
-                    Tile(R.drawable.ic_tv, "تماشای والدین", watching, Modifier.weight(1f), !actions.busy) {
-                        if (watching) actions.run("محدودیت‌های تلویزیون برگشت") { app.call { it.parentsWatching(id, 0) }; load() }
-                        else askWatch = true
-                    }
+                Tile(if (tv) R.drawable.ic_tv else R.drawable.ic_unlock, freeName, watching, Modifier.weight(1f), !actions.busy) {
+                    if (watching) actions.run("محدودیت‌های $thing برگشت") { app.call { it.parentsWatching(id, 0) }; load() }
+                    else askWatch = true
                 }
                 Tile(R.drawable.ic_lock, "قفل فوری", d.locked, Modifier.weight(1f), !actions.busy) {
                     val on = !d.locked
@@ -263,15 +263,18 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
     if (askWatch && d != null) {
         AlertDialog(
             onDismissRequest = { askWatch = false },
-            title = { Text("تماشای والدین") },
+            title = { Text(if (tv) "تماشای والدین" else "باز کردن کامل گوشی") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("تا چه وقت؟ در این مدت همه‌ی محدودیت‌های تلویزیون برداشته می‌شود (وقت روزانه، برنامه‌ها، اینترنت و قفل) و این زمان از وقت بچه کم نمی‌شود. بعدش همه‌چیز خودش برمی‌گردد.")
+                    Text(
+                        if (tv) "تا چه وقت؟ در این مدت همه‌ی محدودیت‌های تلویزیون برداشته می‌شود (وقت روزانه، برنامه‌ها، اینترنت و قفل) و این زمان از وقت بچه کم نمی‌شود. بعدش همه‌چیز خودش برمی‌گردد."
+                        else "تا چه وقت؟ در این مدت گوشی کاملاً باز است: وقت روزانه، برنامه‌ها، قفل و اینترنت آزادند و نصب و حذف برنامه، تنظیمات برنامه‌ها و VPN هم باز می‌شود. این زمان از وقت بچه کم نمی‌شود و بعدش همه‌چیز خودش برمی‌گردد. (بازگشت به تنظیمات کارخانه همیشه بسته می‌ماند.)",
+                    )
                     val untilNight = minutesUntilMidnight()
                     for ((label, m) in listOf("۱ ساعت" to 60, "۲ ساعت" to 120, "۳ ساعت" to 180, "تا آخر امشب" to untilNight)) {
                         SoftButton(label, {
                             askWatch = false
-                            actions.run("محدودیت‌های تلویزیون تا ${untilText(System.currentTimeMillis() + m * 60_000L)} برداشته شد") {
+                            actions.run("محدودیت‌های $thing تا ${untilText(System.currentTimeMillis() + m * 60_000L)} برداشته شد") {
                                 app.call { it.parentsWatching(id, m) }; load()
                             }
                         }, Modifier.fillMaxWidth(), color = Palette.Indigo)

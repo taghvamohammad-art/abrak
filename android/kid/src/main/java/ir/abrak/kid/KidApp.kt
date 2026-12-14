@@ -100,8 +100,10 @@ class KidApp : Application() {
 
     /** One enforcement cycle. Cheap; runs every 15 s while the screen is on. */
     suspend fun tick(): Decision? = cycle.withLock {
-        admin.syncInstallWindow()
         val policy = store.policy
+        // «باز کردن کامل» / «تماشای والدین» from کودک‌بان: system restrictions open too.
+        admin.openedByParent = policy != null && policy.freeUntil > store.trustedNow()
+        admin.syncInstallWindow()
         admin.syncVpn(policy?.rules?.blockVpnApps ?: true)
         val owner = admin.isOwner
         val access = tracker.hasPermission()
