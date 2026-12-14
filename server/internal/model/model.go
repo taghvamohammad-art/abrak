@@ -140,6 +140,8 @@ type Device struct {
 	// A new parent-mode PIN set from کودک‌بان, kept only until the phone's
 	// next heartbeat takes it (then the phone stores just its hash).
 	PendingPin string `json:"pending_pin,omitempty"`
+	// Apps a parent asked to remove from this phone; handed over in the next heartbeat.
+	PendingUninstall []string `json:"pending_uninstall,omitempty"`
 }
 
 // Location is one fix from the phone, or why there is none (Error).

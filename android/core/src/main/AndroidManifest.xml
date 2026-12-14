@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Screen off at the ear during a call (proximity sensor). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Ringing in-app calls as self-managed calls (volume/power silence them). -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <!-- Saving chat photos to the gallery on Android 8–9. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Bluetooth headset audio in calls (SCO) before Android 12. -->
@@ -23,6 +25,14 @@
         <receiver
             android:name="ir.abrak.core.InstallResultReceiver"
             android:exported="false" />
+        <service
+            android:name="ir.abrak.core.AbrakConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
         <!-- «رد تماس» and «بی‌صدا» on the incoming-call notification. -->
         <receiver
             android:name="ir.abrak.core.CallActionReceiver"

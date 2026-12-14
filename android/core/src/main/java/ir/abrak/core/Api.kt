@@ -212,6 +212,8 @@ class ParentApi(server: ServerConfig, token: String?) : ApiClient(server, token)
     suspend fun file(childId: String, fileId: String): ByteArray = getBytes("/api/v1/children/$childId/files/$fileId")
     /** A new parent-mode PIN for a phone or TV (when it was forgotten). */
     suspend fun setDevicePin(deviceId: String, pin: String) = send("POST", "/api/v1/devices/$deviceId/pin", obj("pin" to pin))
+    /** Removes an app from the child's phones (ابرک does it as device owner). */
+    suspend fun uninstallApp(childId: String, pkg: String) = send("POST", "/api/v1/children/$childId/uninstall", obj("pkg" to pkg))
 
     suspend fun readMessages(childId: String) = send("POST", "/api/v1/children/$childId/messages/read", null)
     suspend fun sendPhoto(childId: String, jpeg: ByteArray, caption: String = "", replyTo: String? = null): ChatMessage =

@@ -155,7 +155,16 @@ fun AppsScreen(app: ParentApp, id: String, back: () -> Unit) {
 
     val current = editing
     if (current != null && d != null) {
-        AppRuleDialog(current, onDismiss = { editing = null }) { mode, limit ->
+        AppRuleDialog(
+            current, onDismiss = { editing = null },
+            onUninstall = {
+                editing = null
+                actions.run("«${current.label}» از گوشی حذف می‌شود") {
+                    app.call { it.uninstallApp(id, current.pkg) }
+                    app.loadChild(id)
+                }
+            },
+        ) { mode, limit ->
             editing = null
             val rule = AppRule(pkg = current.pkg, label = if (current.label == current.pkg) "" else current.label, mode = mode, limitMin = if (mode == AppMode.LIMIT) limit else 0)
             val rules = d.rules.copy(apps = d.rules.apps.filter { it.pkg != current.pkg } + rule)
@@ -200,8 +209,19 @@ private fun AppRow(e: AppEntry, modifier: Modifier) {
 }
 
 @Composable
-private fun AppRuleDialog(e: AppEntry, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
+private fun AppRuleDialog(e: AppEntry, onDismiss: () -> Unit, onUninstall: () -> Unit, onSave: (String, Int) -> Unit) {
     var mode by remember { mutableStateOf(e.mode) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    if (confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("حذف از گوشی") },
+            text = { Text("«${e.label}» از گوشی پاک می‌شود، با همه‌ی اطلاعاتش. مطمئنید؟") },
+            confirmButton = { TextButton({ confirmRemove = false; onUninstall() }) { Text("حذف", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton({ confirmRemove = false }) { Text("انصراف") } },
+        )
+        return
+    }
     var limit by remember { mutableStateOf((e.rule?.limitMin ?: 0).takeIf { it > 0 } ?: 60) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -219,6 +239,9 @@ private fun AppRuleDialog(e: AppEntry, onDismiss: () -> Unit, onSave: (String, I
                 }
                 Text(Format.modeHelp(mode), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (mode == AppMode.LIMIT) MinuteStepper(limit, { limit = it }, step = 15, min = 15, max = 720)
+                if (e.pkg != "ir.abrak.kid") TextButton({ confirmRemove = true }) {
+                    Text("حذف این برنامه از گوشی", color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = { TextButton({ onSave(mode, limit) }) { Text("ذخیره") } },

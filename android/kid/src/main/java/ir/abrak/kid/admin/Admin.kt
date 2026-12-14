@@ -83,7 +83,6 @@ class Admin(context: Context) {
             UserManager.DISALLOW_ADD_USER,
             UserManager.DISALLOW_ADD_MANAGED_PROFILE,
             UserManager.DISALLOW_CONFIG_DATE_TIME,
-            UserManager.DISALLOW_APPS_CONTROL,
         )
         installWindow = null
         syncInstallWindow()
@@ -91,7 +90,8 @@ class Admin(context: Context) {
         syncVpn(KidApp.get(ctx).store.policy?.rules?.blockVpnApps ?: true)
         for (r in restrictions) runCatching { dpm.addUserRestriction(component, r) }
             .onFailure { Log.w(TAG, "restriction $r: ${it.message}") }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        // A TV's clock is set from the server instead (see syncClock).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !KidApp.get(ctx).isTv) {
             runCatching { dpm.setAutoTimeEnabled(component, true) }
             runCatching { dpm.setAutoTimeZoneEnabled(component, true) }
         }
@@ -164,14 +164,58 @@ class Admin(context: Context) {
      * Called every tick, so the window closes on time by itself. New apps still
      * stay closed until the parent approves them in کودک‌بان.
      */
+    /**
+     * Sets the device's clock (and time zone) from the server when it is off
+     * by more than a minute. TVs in Iran can't reach Google's time servers, so
+     * their clock drifts or resets to a date years back after a power cut.
+     * Device owner only; "automatic time" is switched off so Android doesn't
+     * undo it (it couldn't reach the time servers anyway).
+     */
+    fun syncClock(serverMs: Long, zoneId: String) {
+        if (!isOwner || android.os.Build.VERSION.SDK_INT < 28 || serverMs <= 0) return
+        runCatching {
+            if (java.util.TimeZone.getDefault().id != zoneId) dpm.setTimeZone(component, zoneId)
+        }.onFailure { Log.w(TAG, "time zone: ${it.message}") }
+        if (kotlin.math.abs(System.currentTimeMillis() - serverMs) < 60_000) return
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 30) dpm.setAutoTimeEnabled(component, false)
+            else dpm.setGlobalSetting(component, android.provider.Settings.Global.AUTO_TIME, "0")
+            if (android.os.Build.VERSION.SDK_INT >= 30) dpm.setAutoTimeZoneEnabled(component, false)
+            else dpm.setGlobalSetting(component, android.provider.Settings.Global.AUTO_TIME_ZONE, "0")
+            if (!dpm.setTime(component, serverMs)) Log.w(TAG, "setTime refused")
+        }.onFailure { Log.w(TAG, "clock: ${it.message}") }
+    }
+
+    /**
+     * Removes [pkg] from the phone without asking (device owner), when a parent
+     * chose «حذف از گوشی» in کودک‌بان. Never ابرک itself.
+     */
+    fun uninstall(pkg: String) {
+        if (!isOwner || pkg == ctx.packageName) return
+        runCatching {
+            dpm.setUninstallBlocked(component, pkg, false)
+            dpm.setPackagesSuspended(component, arrayOf(pkg), false)
+            val pi = android.app.PendingIntent.getBroadcast(
+                ctx, pkg.hashCode(), android.content.Intent(ctx, ir.abrak.core.InstallResultReceiver::class.java),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            ctx.packageManager.packageInstaller.uninstall(pkg, pi.intentSender)
+        }.onFailure { Log.w(TAG, "uninstall $pkg: ${it.message}") }
+    }
+
+    /** Set while a parent has the phone fully open from کودک‌بان («باز کردن کامل»). */
+    @Volatile var openedByParent = false
+
     fun syncInstallWindow() {
         if (!isOwner) return
-        val open = System.currentTimeMillis() < KidApp.get(ctx).store.installUntil
+        val open = openedByParent || System.currentTimeMillis() < KidApp.get(ctx).store.installUntil
         if (installWindow == open) return
         installWindow = open
-        runCatching {
-            if (open) dpm.clearUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
-            else dpm.addUserRestriction(component, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+        // The same PIN-opened window lets the parent install an APK and also
+        // uninstall apps (or clear their data) from Settings.
+        for (r in listOf(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES, UserManager.DISALLOW_APPS_CONTROL)) runCatching {
+            if (open) dpm.clearUserRestriction(component, r)
+            else dpm.addUserRestriction(component, r)
         }.onFailure { Log.w(TAG, "install window: ${it.message}") }
     }
 
@@ -184,7 +228,8 @@ class Admin(context: Context) {
      * is always-on from the device owner and starts either way.
      * Called every tick with the current rule.
      */
-    fun syncVpn(block: Boolean) {
+    fun syncVpn(blockRule: Boolean) {
+        val block = blockRule && !openedByParent
         if (!isOwner || vpnBlocked == block) return
         vpnBlocked = block
         runCatching {

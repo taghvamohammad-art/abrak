@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -696,6 +697,51 @@ func (s *Server) handleSetDevicePin(w http.ResponseWriter, r *http.Request, p mo
 }
 
 var pinRe = regexp.MustCompile(`^[0-9]{4,8}$`)
+
+// POST /api/v1/children/{id}/uninstall {pkg} — remove an app from the
+// child's phones (ابرک does it as device owner). Queued per device until its
+// next heartbeat; the event makes that happen at once.
+func (s *Server) handleUninstallApp(w http.ResponseWriter, r *http.Request, p model.Parent) {
+	var in struct {
+		Pkg string `json:"pkg"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if !pkgRe.MatchString(in.Pkg) || in.Pkg == "ir.abrak.kid" {
+		writeErr(w, http.StatusBadRequest, "bad package")
+		return
+	}
+	var devices []string
+	err := s.st.Update(func(st *model.State) error {
+		c, err := s.childOf(st, p, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		for _, d := range st.Devices {
+			if d.ChildID != c.ID {
+				continue
+			}
+			if !slices.Contains(d.PendingUninstall, in.Pkg) {
+				d.PendingUninstall = append(d.PendingUninstall, in.Pkg)
+			}
+			devices = append(devices, d.ID)
+		}
+		if len(devices) == 0 {
+			return invalid("no phone connected")
+		}
+		return nil
+	})
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	for _, d := range devices {
+		s.hub.PublishDevice(d, Event{Type: "uninstall"})
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
 
 // GET /api/v1/requests?status=pending|all
 func (s *Server) handleListRequests(w http.ResponseWriter, r *http.Request, p model.Parent) {

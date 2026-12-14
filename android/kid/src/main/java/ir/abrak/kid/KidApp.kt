@@ -72,6 +72,7 @@ class KidApp : Application() {
         scope.launch {
             ir.abrak.core.Calls.state.collect { if (it?.phase != ir.abrak.core.CallPhase.RINGING_IN) cancelCallNotification() }
         }
+        ir.abrak.core.Calls.showCallScreen = { openCallScreen() }
         store = KidStore(this)
         discovery = Discovery(this)
         admin = Admin(this)
@@ -99,8 +100,10 @@ class KidApp : Application() {
 
     /** One enforcement cycle. Cheap; runs every 15 s while the screen is on. */
     suspend fun tick(): Decision? = cycle.withLock {
-        admin.syncInstallWindow()
         val policy = store.policy
+        // «باز کردن کامل» / «تماشای والدین» from کودک‌بان: system restrictions open too.
+        admin.openedByParent = policy != null && policy.freeUntil > store.trustedNow()
+        admin.syncInstallWindow()
         admin.syncVpn(policy?.rules?.blockVpnApps ?: true)
         val owner = admin.isOwner
         val access = tracker.hasPermission()
@@ -113,10 +116,15 @@ class KidApp : Application() {
         val start = now.toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
         // Parents watching: their time is not the child's, and nothing is limited.
         if (policy.freeFrom > 0) store.noteFreeWindow(policy.freeFrom, policy.freeUntil)
+        // Usage events carry the device's own clock, which on a TV in Iran is
+        // often wrong (its time servers are blocked). "Today" and the parents'
+        // windows are in server time, so turn them into device time first;
+        // otherwise a clock running behind counts nothing until its own
+        // midnight, and one running ahead counts yesterday too.
         val skew = nowMs - System.currentTimeMillis()
         val excluded = store.freeWindows().map { (it.first - skew)..(it.second - skew) }
         val free = policy.freeUntil > nowMs
-        val usage = if (access) tracker.today(start, System.currentTimeMillis(), excluded) else UsageTracker.Usage(emptyMap(), null)
+        val usage = if (access) tracker.today(start - skew, System.currentTimeMillis(), excluded) else UsageTracker.Usage(emptyMap(), null)
 
         val apps = catalog.launchable()
         val launchable = apps.map { it.pkg }.toSet()
@@ -262,11 +270,19 @@ class KidApp : Application() {
                 ),
             )
             store.syncTime(r.serverTime)
+            // A TV's own clock too (no NTP in Iran). Phones keep theirs: they
+            // get the time from the mobile network and may travel to other zones.
+            if (isTv) admin.syncClock(r.serverTime, store.policy?.timezone ?: "Asia/Tehran")
             _state.value = _state.value.copy(online = true)
             if (r.policyVersion > policy.version) refreshPolicy(r.policyVersion)
             if (r.update) scope.launch { updateNow() }
             // A parent set a new parent-mode PIN from کودک‌بان (it was forgotten).
             if (r.newPin.length in 4..8 && r.newPin.all(Char::isDigit)) store.setPin(r.newPin)
+            // A parent removed apps from this phone in کودک‌بان.
+            if (r.uninstall.isNotEmpty()) {
+                r.uninstall.forEach { admin.uninstall(it) }
+                scope.launch { kotlinx.coroutines.delay(5_000); reportApps() }
+            }
         } catch (e: ApiException) {
             if (e.code == 401) unpaired()
         } catch (e: Exception) {

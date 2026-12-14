@@ -97,3 +97,19 @@ func TestDevicePinReset(t *testing.T) {
 		t.Fatalf("first %v, second %v", r1["new_pin"], r2["new_pin"])
 	}
 }
+
+// Removing an app from the child's phone: queued, handed over once.
+func TestUninstallApp(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, dtok, _ := e.setupFamily()
+	e.do("POST", "/api/v1/children/"+cid+"/uninstall", ptok, map[string]any{"pkg": "ir.abrak.kid"}, 400, nil)
+	e.do("POST", "/api/v1/children/"+cid+"/uninstall", ptok, map[string]any{"pkg": "rm -rf"}, 400, nil)
+	e.do("POST", "/api/v1/children/"+cid+"/uninstall", ptok, map[string]any{"pkg": "com.supercell.clashroyale"}, 202, nil)
+	hb := map[string]any{"policy_version": 1, "date": "2026-12-14", "used_min": 0}
+	var r1, r2 map[string]any
+	e.do("POST", "/api/v1/device/heartbeat", dtok, hb, 200, &r1)
+	e.do("POST", "/api/v1/device/heartbeat", dtok, hb, 200, &r2)
+	if l, _ := r1["uninstall"].([]any); len(l) != 1 || l[0] != "com.supercell.clashroyale" || r2["uninstall"] != nil {
+		t.Fatalf("first %v, second %v", r1["uninstall"], r2["uninstall"])
+	}
+}

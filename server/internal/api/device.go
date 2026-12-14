@@ -117,6 +117,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 	var familyID string
 	var alerted, update bool
 	var pin string
+	var uninstall []string
 	now := s.cfg.Now()
 	err := s.st.Update(func(st *model.State) error {
 		dev := st.Devices[d.ID]
@@ -169,6 +170,8 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 		dev.UpdateWanted = false
 		pin = dev.PendingPin
 		dev.PendingPin = ""
+		uninstall = dev.PendingUninstall
+		dev.PendingUninstall = nil
 		dev.AppliedVer = hb.PolicyVersion
 		if hb.Mode == "full" || hb.Mode == "light" {
 			dev.Mode = hb.Mode
@@ -199,6 +202,9 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 	}
 	if pin != "" {
 		resp["new_pin"] = pin
+	}
+	if len(uninstall) > 0 {
+		resp["uninstall"] = uninstall
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
