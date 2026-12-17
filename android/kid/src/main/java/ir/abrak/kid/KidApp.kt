@@ -86,6 +86,9 @@ class KidApp : Application() {
         updater = Updater(this, versionCode) { discovery.current }
         createChannels()
         _state.value = KidState(paired = store.paired, policy = store.policy, ownerMode = admin.isOwner)
+        // Brings the guard back if the system killed ابرک (e.g. a TV's standby).
+        ir.abrak.kid.service.WatchdogJob.schedule(this)
+        if (store.paired) runCatching { ir.abrak.kid.service.GuardService.start(this) }
     }
 
     fun api(): DeviceApi? {

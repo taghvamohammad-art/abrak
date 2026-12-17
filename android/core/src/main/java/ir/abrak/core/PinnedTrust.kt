@@ -33,7 +33,33 @@ class PinnedCaTrustManager(private val pin: String) : X509TrustManager {
         val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         tmf.init(ks)
         val tm = tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
-        tm.checkServerTrusted(chain, authType)
+        try {
+            tm.checkServerTrusted(chain, authType)
+        } catch (e: CertificateException) {
+            // A device whose clock is wrong (a TV after a power cut, with NTP
+            // blocked and automatic time off) fails only on the validity dates,
+            // and could then never reach the server that would set its clock.
+            // The CA is pinned, so check the signatures and ignore the dates.
+            if (!onlyDates(e)) throw e
+            val end = chain.indexOf(ca)
+            if (end < 1) throw e
+            for (i in 0 until end) chain[i].verify(chain[i + 1].publicKey)
+            ca.verify(ca.publicKey)
+        }
+    }
+
+    private fun onlyDates(e: Throwable): Boolean {
+        var t: Throwable? = e
+        while (t != null) {
+            if (t is java.security.cert.CertificateExpiredException || t is java.security.cert.CertificateNotYetValidException) return true
+            if (t is java.security.cert.CertPathValidatorException &&
+                t.reason == java.security.cert.CertPathValidatorException.BasicReason.EXPIRED ||
+                t is java.security.cert.CertPathValidatorException &&
+                t.reason == java.security.cert.CertPathValidatorException.BasicReason.NOT_YET_VALID
+            ) return true
+            t = t.cause
+        }
+        return false
     }
 
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
