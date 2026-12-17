@@ -18,6 +18,7 @@ import android.util.Log
 class WatchdogJob : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         runCatching { GuardService.start(this) }.onFailure { Log.w("Watchdog", "restart: ${it.message}") }
+        if (params?.jobId == TV_ID) scheduleTv(this, force = true)
         return false
     }
 
@@ -25,8 +26,10 @@ class WatchdogJob : JobService() {
 
     companion object {
         private const val ID = 4107
+        private const val TV_ID = 4108
 
         fun schedule(c: Context) {
+            if (ir.abrak.kid.KidApp.get(c).isTv) scheduleTv(c, force = false)
             val js = c.getSystemService(JobScheduler::class.java) ?: return
             if (js.getPendingJob(ID) != null) return
             runCatching {
@@ -37,6 +40,27 @@ class WatchdogJob : JobService() {
                         .build(),
                 )
             }.onFailure { Log.w("Watchdog", "schedule: ${it.message}") }
+        }
+
+        /**
+         * A TV also gets a short chain: a one-off job about every 1-2 minutes
+         * that schedules the next. Being persisted and overdue, it runs right
+         * after a restart too, even where the TV doesn't deliver BOOT_COMPLETED
+         * to ابرک (a restart used to leave the TV without any limits until
+         * someone opened ابرک by hand).
+         */
+        fun scheduleTv(c: Context, force: Boolean) {
+            val js = c.getSystemService(JobScheduler::class.java) ?: return
+            if (!force && js.getPendingJob(TV_ID) != null) return
+            runCatching {
+                js.schedule(
+                    JobInfo.Builder(TV_ID, ComponentName(c, WatchdogJob::class.java))
+                        .setMinimumLatency(60_000L)
+                        .setOverrideDeadline(120_000L)
+                        .setPersisted(true)
+                        .build(),
+                )
+            }.onFailure { Log.w("Watchdog", "schedule tv: ${it.message}") }
         }
     }
 }
