@@ -311,6 +311,10 @@ data class Heartbeat(
     val mode: String,
     /** Names for the packages in [apps] and [foreground]. */
     val labels: Map<String, String> = emptyMap(),
+    /** This version confirms what it applied (the PIN, uninstalls) on the next heartbeat. */
+    val acks: Boolean = true,
+    @SerialName("pin_applied") val pinApplied: Boolean = false,
+    val uninstalled: List<String> = emptyList(),
 )
 
 @Serializable

@@ -23,6 +23,7 @@ import ir.abrak.kid.enforce.Decision
 import ir.abrak.kid.enforce.Enforcer
 import ir.abrak.kid.enforce.PolicyEngine
 import ir.abrak.kid.enforce.UsageTracker
+import ir.abrak.kid.enforce.isInstalled
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,7 +106,8 @@ class KidApp : Application() {
     suspend fun tick(): Decision? = cycle.withLock {
         val policy = store.policy
         // «باز کردن کامل» / «تماشای والدین» from کودک‌بان: system restrictions open too.
-        admin.openedByParent = policy != null && policy.freeUntil > store.trustedNow()
+        // On a TV «تماشای والدین» only lifts the limits, not installing or VPN.
+        admin.openedByParent = !isTv && policy != null && policy.freeUntil > store.trustedNow()
         admin.syncInstallWindow()
         admin.syncVpn(policy?.rules?.blockVpnApps ?: true)
         val owner = admin.isOwner
@@ -150,9 +152,9 @@ class KidApp : Application() {
         }
         // Fail closed: without usage access we can't count, so treat time as used up.
         // (A full lock doesn't need counting and keeps its own screen.)
-        // On a TV a lock covers the whole screen, which would also hide the
-        // settings needed to fix this; there the parent is alerted instead.
-        if (!access && d.lockReason == null && !isTv) {
+        // On a TV the lock screen then has a button to the setting that turns
+        // it back on, and the setting is allowed while the TV is pinned.
+        if (!access && d.lockReason == null) {
             d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials))
         }
         if (free) {
@@ -165,9 +167,19 @@ class KidApp : Application() {
         _state.value = KidState(
             paired = true, policy = policy, decision = d, ownerMode = owner, usageAccess = access,
             online = _state.value.online, appLabels = apps.associate { it.pkg to it.label },
-            todayApps = usage.minutes,
+            // The home screen and ابرک don't count, so they aren't listed either.
+            todayApps = usage.minutes.filterKeys { it !in essentials && it != packageName && it !in homeApps },
         )
         d
+    }
+
+    /** Home screens (Google TV's launcherx…), left out of the "today" list. */
+    private val homeApps: Set<String> by lazy {
+        @Suppress("DEPRECATION")
+        runCatching {
+            packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+                .map { it.activityInfo.packageName }.toSet()
+        }.getOrDefault(emptySet())
     }
 
     @Volatile
@@ -250,6 +262,11 @@ class KidApp : Application() {
         }
     }
 
+    // Applied since the last heartbeat that went through; told to the server
+    // so it stops sending them (it keeps them until then).
+    @Volatile private var pinApplied = false
+    @Volatile private var uninstalled: Set<String> = emptySet()
+
     suspend fun heartbeat() {
         val api = api() ?: return
         val policy = store.policy ?: return
@@ -270,8 +287,12 @@ class KidApp : Application() {
                     appVersion = versionCode(),
                     mode = if (admin.isOwner) "full" else "light",
                     labels = labelsFor((usage?.minutes?.keys.orEmpty() - packageName) + listOfNotNull(usage?.foreground)),
+                    pinApplied = pinApplied,
+                    uninstalled = uninstalled.toList(),
                 ),
             )
+            pinApplied = false
+            uninstalled = emptySet()
             store.syncTime(r.serverTime)
             // A TV's own clock too (no NTP in Iran). Phones keep theirs: they
             // get the time from the mobile network and may travel to other zones.
@@ -280,10 +301,14 @@ class KidApp : Application() {
             if (r.policyVersion > policy.version) refreshPolicy(r.policyVersion)
             if (r.update) scope.launch { updateNow() }
             // A parent set a new parent-mode PIN from کودک‌بان (it was forgotten).
-            if (r.newPin.length in 4..8 && r.newPin.all(Char::isDigit)) store.setPin(r.newPin)
+            if (r.newPin.length in 4..8 && r.newPin.all(Char::isDigit)) {
+                store.setPin(r.newPin)
+                pinApplied = true
+            }
             // A parent removed apps from this phone in کودک‌بان.
             if (r.uninstall.isNotEmpty()) {
-                r.uninstall.forEach { admin.uninstall(it) }
+                r.uninstall.forEach { if (packageManager.isInstalled(it)) admin.uninstall(it) }
+                uninstalled = uninstalled + r.uninstall
                 scope.launch { kotlinx.coroutines.delay(5_000); reportApps() }
             }
         } catch (e: ApiException) {

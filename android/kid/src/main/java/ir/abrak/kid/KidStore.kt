@@ -70,6 +70,30 @@ class KidStore(context: Context) {
         p.edit().putString("pin_salt", salt).putString("pin_hash", hash(salt + pin)).apply()
     }
 
+    /**
+     * Wrong PINs: after 5 in a row the PIN can't be tried for 1 minute, then
+     * 2, 4… up to 30 minutes per further miss, so a 4-digit PIN can't be
+     * found by trying them all. A right PIN clears it.
+     */
+    fun pinLockedUntil(): Long = p.getLong("pin_locked_until", 0)
+
+    /** Records a try; returns true if the PIN was right. */
+    fun tryPin(pin: String): Boolean {
+        if (System.currentTimeMillis() < pinLockedUntil()) return false
+        if (checkPin(pin)) {
+            p.edit().putInt("pin_fails", 0).putLong("pin_locked_until", 0).apply()
+            return true
+        }
+        val fails = p.getInt("pin_fails", 0) + 1
+        val e = p.edit().putInt("pin_fails", fails)
+        if (fails >= 5) {
+            val minutes = minOf(30L, 1L shl minOf(fails - 5, 5))
+            e.putLong("pin_locked_until", System.currentTimeMillis() + minutes * 60_000)
+        }
+        e.apply()
+        return false
+    }
+
     fun checkPin(pin: String): Boolean {
         val salt = p.getString("pin_salt", null) ?: return false
         return MessageDigest.isEqual(hash(salt + pin).toByteArray(), (p.getString("pin_hash", "") ?: "").toByteArray())
@@ -106,6 +130,7 @@ class KidStore(context: Context) {
      */
     fun noteFreeWindow(from: Long, until: Long) {
         if (from <= 0 || until <= from) return
+        if ((from to until) in freeWindows()) return // already kept; tick() calls this every 15 s
         val keep = freeWindows().filter { it.first != from && it.second > System.currentTimeMillis() - 2 * 86_400_000L } + (from to until)
         p.edit().putString("free_windows", keep.joinToString(",") { "${it.first}:${it.second}" }).apply()
     }

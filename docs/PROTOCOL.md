@@ -100,6 +100,12 @@ Each patch is BSDIFF40 from the installed APK (`ApplicationInfo.sourceDir`) to t
 
 **Parent-mode PIN reset:** `POST /api/v1/devices/{id}/pin {pin}` (4–8 digits). Held on the server only until the device's next heartbeat, which answers `new_pin` once; the SSE event `pin` makes the device send that heartbeat at once.
 
+**Remove an app:** `POST /api/v1/children/{id}/uninstall {pkg}` queues the package on the child's devices; the heartbeat answers `uninstall: [pkg…]` and the SSE event `uninstall` makes the device ask at once.
+
+**Confirming what was applied:** a heartbeat with `acks: true` (ابرک 112+) keeps `new_pin` and `uninstall` pending, answered again on every heartbeat, until a later heartbeat reports `pin_applied: true` / `uninstalled: [pkg…]`. A lost reply no longer loses them. Without `acks` they go out once, as before.
+
+**Uploads** (photos, voices, files) may take up to 15 minutes to send; other requests must arrive within 30 seconds. Chat media on the server is capped at 500 MB in all; past it the oldest messages with a file are removed.
+
 **Parents' chat:** the path id `parents` in place of a child id, on `messages`, `messages/read`, `photos` and `voices`, is the parents' own chat (children never see it). Each message carries `parent_id`; "read" means seen by the other parent. `GET /api/v1/family` reports `parents_unread`; the SSE `message` event has `child_id: "parents"`.
 
 **Family admin:** the parent who set the family up (`Family.admin_id`; for older data the server owner, else the earliest parent). Only the admin removes parents or unpairs phones; every parent can do everything else.

@@ -332,7 +332,7 @@ private fun TopApps(state: KidState) {
  * no today ([RequestTimeDialog] handles that) or it's the parent's own lock.
  */
 @Composable
-fun TvLock(reason: LockReason?, state: KidState, onAskTime: () -> Unit, onParent: () -> Unit) {
+fun TvLock(reason: LockReason?, state: KidState, onAskTime: () -> Unit, onParent: () -> Unit, onFixAccess: () -> Unit = {}) {
     val night = reason == LockReason.SLEEP
     val name = state.policy?.childName?.ifBlank { null } ?: "تلویزیون"
     val end = state.decision?.scheduleEnd?.takeIf { it.length == 5 }?.let { e ->
@@ -340,14 +340,18 @@ fun TvLock(reason: LockReason?, state: KidState, onAskTime: () -> Unit, onParent
         val m = e.substring(3, 5)
         if (h == null) null else "ساعت ${Fa.num(h)}" + if (m == "00") "" else ":${Fa.digits(m)}"
     }
-    val (title, body) = when (reason) {
+    // Locked only because ابرک can't count (usage access was turned off).
+    val noAccess = state.paired && !state.usageAccess && reason == LockReason.TIME_UP
+    val (title, body) = if (noAccess) {
+        "ابرک باید دوباره روشن بشه" to "دسترسی «استفاده از برنامه‌ها» برای ابرک خاموش شده و ابرک نمی‌تونه زمان رو حساب کنه. دکمه‌ی زیر رو بزن و ابرک رو روشن کن تا تلویزیون باز بشه."
+    } else when (reason) {
         LockReason.SLEEP -> "وقت خوابه!" to "تلویزیون هم رفت بخوابه. ${end?.let { "فردا $it" } ?: "فردا صبح"} دوباره روشن می‌شه. شب بخیر!"
         LockReason.TIME_UP -> "وقت تلویزیون تموم شد" to "سهم امروزِ $name تموم شد. فردا دوباره کلی وقت هست! اگه چیز مهمی مونده، از بابا و مامان وقت بخواه."
         LockReason.LOCKED, LockReason.FULL -> "تلویزیون فعلاً قفله" to "بابا یا مامان تلویزیون رو موقتاً قفل کرده‌اند."
         LockReason.SCHEDULE -> "الان وقت استراحته" to "این ساعت‌ها تلویزیون استراحت می‌کنه${end?.let { " تا $it" } ?: ""}."
         null -> "این برنامه الان باز نمی‌شه" to "این برنامه روی $name محدود شده. اگه لازمش داری، وقت بخواه."
     }
-    val canAsk = reason == LockReason.TIME_UP || reason == LockReason.SCHEDULE || reason == null
+    val canAsk = !noAccess && (reason == LockReason.TIME_UP || reason == LockReason.SCHEDULE || reason == null)
     val first = rememberFirstFocus(reason)
     TvBackdrop(night) {
         Row(
@@ -359,7 +363,10 @@ fun TvLock(reason: LockReason?, state: KidState, onAskTime: () -> Unit, onParent
                 Text(body, style = TvBody.copy(fontSize = 22.sp, lineHeight = 38.sp), modifier = Modifier.widthIn(max = 620.dp))
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    if (canAsk) {
+                    if (noAccess) {
+                        TvButton("روشن کردن دسترسی", onFixAccess, primary = true, focusRequester = first)
+                        TvButton("حالت والدین", onParent)
+                    } else if (canAsk) {
                         TvButton("از بابا و مامان وقت بخواه", onAskTime, primary = true, icon = R.drawable.ic_timer, focusRequester = first)
                         TvButton("حالت والدین", onParent)
                     } else {
@@ -383,7 +390,11 @@ fun TvLockPage(app: KidApp, reason: LockReason?, state: KidState) {
     var ask by remember { mutableStateOf(false) }
     var parent by remember { mutableStateOf(false) }
     AbrakTheme(AbrakLook.AURORA) {
-        TvLock(reason, state, onAskTime = { ask = true }, onParent = { parent = true })
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        TvLock(
+            reason, state, onAskTime = { ask = true }, onParent = { parent = true },
+            onFixAccess = { runCatching { ctx.startActivity(app.tracker.settingsIntent()) } },
+        )
         if (ask) RequestTimeDialog { ask = false }
         TvParentFlow(app, parent) { parent = false }
     }

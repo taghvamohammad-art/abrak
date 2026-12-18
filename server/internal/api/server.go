@@ -98,14 +98,14 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/children/{id}/messages", s.parent(s.handleParentMessages))
 	m.HandleFunc("POST /api/v1/children/{id}/messages", s.parent(s.handleParentSend))
 	m.HandleFunc("POST /api/v1/children/{id}/messages/read", s.parent(s.handleParentRead))
-	m.HandleFunc("POST /api/v1/children/{id}/photos", s.parent(s.handleParentPhoto))
+	m.HandleFunc("POST /api/v1/children/{id}/photos", slowUpload(s.parent(s.handleParentPhoto)))
 	m.HandleFunc("GET /api/v1/children/{id}/photos/{photo}", s.parent(s.handleParentGetPhoto))
-	m.HandleFunc("POST /api/v1/children/{id}/voices", s.parent(s.handleParentVoice))
+	m.HandleFunc("POST /api/v1/children/{id}/voices", slowUpload(s.parent(s.handleParentVoice)))
 	m.HandleFunc("GET /api/v1/children/{id}/voices/{voice}", s.parent(s.handleParentGetVoice))
 	m.HandleFunc("PATCH /api/v1/children/{id}/messages/{mid}", s.parent(s.handleParentEdit))
 	m.HandleFunc("DELETE /api/v1/children/{id}/messages/{mid}", s.parent(s.handleParentDelete))
 	m.HandleFunc("POST /api/v1/children/{id}/messages/{mid}/react", s.parent(s.handleParentReact))
-	m.HandleFunc("POST /api/v1/children/{id}/files", s.parent(s.handleParentFile))
+	m.HandleFunc("POST /api/v1/children/{id}/files", slowUpload(s.parent(s.handleParentFile)))
 	m.HandleFunc("GET /api/v1/children/{id}/files/{file}", s.parent(s.handleParentGetFile))
 	m.HandleFunc("POST /api/v1/children/{id}/typing", s.parent(s.handleParentTyping))
 	m.HandleFunc("POST /api/v1/children/{id}/pairing", s.parent(s.handleCreatePairing))
@@ -137,18 +137,18 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/v1/device/messages", s.device(s.handleDeviceMessages))
 	m.HandleFunc("POST /api/v1/device/messages", s.device(s.handleDeviceSend))
 	m.HandleFunc("POST /api/v1/device/messages/read", s.device(s.handleDeviceRead))
-	m.HandleFunc("POST /api/v1/device/photos", s.device(s.handleDevicePhoto))
+	m.HandleFunc("POST /api/v1/device/photos", slowUpload(s.device(s.handleDevicePhoto)))
 	m.HandleFunc("POST /api/v1/device/location", s.device(s.handleDeviceLocation))
 	m.HandleFunc("GET /api/v1/device/calls/ice", s.device(s.handleDeviceICE))
 	m.HandleFunc("POST /api/v1/device/calls", s.device(s.handleDeviceCall))
 	m.HandleFunc("POST /api/v1/device/calls/{id}/signal", s.device(s.handleDeviceSignal))
 	m.HandleFunc("GET /api/v1/device/photos/{photo}", s.device(s.handleDeviceGetPhoto))
-	m.HandleFunc("POST /api/v1/device/voices", s.device(s.handleDeviceVoice))
+	m.HandleFunc("POST /api/v1/device/voices", slowUpload(s.device(s.handleDeviceVoice)))
 	m.HandleFunc("GET /api/v1/device/voices/{voice}", s.device(s.handleDeviceGetVoice))
 	m.HandleFunc("PATCH /api/v1/device/messages/{mid}", s.device(s.handleDeviceEdit))
 	m.HandleFunc("DELETE /api/v1/device/messages/{mid}", s.device(s.handleDeviceDelete))
 	m.HandleFunc("POST /api/v1/device/messages/{mid}/react", s.device(s.handleDeviceReact))
-	m.HandleFunc("POST /api/v1/device/files", s.device(s.handleDeviceFile))
+	m.HandleFunc("POST /api/v1/device/files", slowUpload(s.device(s.handleDeviceFile)))
 	m.HandleFunc("GET /api/v1/device/files/{file}", s.device(s.handleDeviceGetFile))
 	m.HandleFunc("POST /api/v1/device/typing", s.device(s.handleDeviceTyping))
 
@@ -194,7 +194,7 @@ func (s *Server) RunMonitor(ctx context.Context) {
 
 func (s *Server) monitorOnce() {
 	now := s.cfg.Now()
-	var notify []string
+	s.limiter.prune(now)
 	err := s.st.Update(func(st *model.State) error {
 		for code, p := range st.Pairings {
 			if now.After(p.Expires) {
@@ -205,9 +205,6 @@ func (s *Server) monitorOnce() {
 	})
 	if err != nil {
 		log.Printf("monitor: %v", err)
-	}
-	for _, f := range notify {
-		s.hub.PublishFamily(f, Event{Type: "alert"})
 	}
 }
 
@@ -315,6 +312,18 @@ func (s *Server) device(h func(w http.ResponseWriter, r *http.Request, d model.D
 	}
 }
 
+// slowUpload lets an upload take longer than the server's 30 s read
+// timeout: a 25 MB file, or even a photo, over a weak mobile line in Iran
+// needs minutes, and was being cut off half-way.
+func slowUpload(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(15 * time.Minute)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			log.Printf("upload deadline: %v", err)
+		}
+		h(w, r)
+	}
+}
+
 // ---- helpers ----
 
 type apiError struct {
@@ -400,6 +409,17 @@ type limiter struct {
 
 func newLimiter(max int, window time.Duration) *limiter {
 	return &limiter{max: max, window: window, hits: map[string][]time.Time{}}
+}
+
+// prune forgets addresses with no tries left in the window.
+func (l *limiter) prune(now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k, ts := range l.hits {
+		if len(ts) == 0 || now.Sub(ts[len(ts)-1]) >= l.window {
+			delete(l.hits, k)
+		}
+	}
 }
 
 func (l *limiter) allow(key string, now time.Time) bool {

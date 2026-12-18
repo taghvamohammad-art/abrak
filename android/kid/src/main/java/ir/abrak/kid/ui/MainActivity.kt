@@ -447,6 +447,13 @@ fun PinDialog(onDismiss: () -> Unit, onResult: (Boolean) -> Unit) {
     val app = KidApp.get(ctx)
     var pin by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val lockedUntil = app.store.pinLockedUntil()
+    val locked = now < lockedUntil
+    LaunchedEffect(lockedUntil, wrong) {
+        while (System.currentTimeMillis() < lockedUntil) { kotlinx.coroutines.delay(1_000); now = System.currentTimeMillis() }
+        now = System.currentTimeMillis()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("رمز والدین") },
@@ -455,16 +462,26 @@ fun PinDialog(onDismiss: () -> Unit, onResult: (Boolean) -> Unit) {
                 pin, { pin = Fa.toLatinDigits(it).filter(Char::isDigit).take(8); wrong = false },
                 singleLine = true, isError = wrong, visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                supportingText = { if (wrong) Text("رمز اشتباه است") },
+                enabled = !locked,
+                supportingText = {
+                    if (locked) {
+                        val s = ((lockedUntil - now + 999) / 1000).toInt()
+                        Text("چند بار اشتباه وارد شد. ${Fa.num(s / 60)}:${Fa.digits("%02d".format(s % 60))} دیگر دوباره امتحان کنید.")
+                    } else if (wrong) Text("رمز اشتباه است")
+                },
             )
         },
         confirmButton = {
             TextButton({
-                if (app.store.checkPin(pin)) onResult(true) else {
+                if (locked) return@TextButton
+                if (app.store.tryPin(pin)) onResult(true) else {
                     wrong = true
-                    app.reportAlert("tamper", "رمز والدین روی گوشی اشتباه وارد شد")
+                    pin = ""
+                    now = System.currentTimeMillis()
+                    // One alert per lock-out, not one per digit-guess.
+                    if (app.store.pinLockedUntil() > now) app.reportAlert("tamper", "رمز والدین روی ${if (app.isTv) "تلویزیون" else "گوشی"} چند بار پشت سر هم اشتباه وارد شد")
                 }
-            }) { Text("ورود") }
+            }, enabled = !locked) { Text("ورود") }
         },
         dismissButton = { TextButton(onDismiss) { Text("انصراف") } },
     )
