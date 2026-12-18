@@ -1,7 +1,9 @@
 package api
 
 import (
+	"log"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -139,7 +141,58 @@ func (s *Server) addMessage(st *model.State, childID, from, author, text string,
 			delete(st.Messages, x.ID)
 		}
 	}
+	if att.file() != "" {
+		s.capMedia(st, m.ID)
+	}
 	return m
+}
+
+// mediaCap is the most the chats' photos, voices and files may take on the
+// server's disk (a router has little): past it, the oldest messages that
+// carry a file go, files and all.
+const mediaCap = 500 << 20
+
+func (s *Server) capMedia(st *model.State, keep string) {
+	if s.cfg.PhotoDir == "" {
+		return
+	}
+	type item struct {
+		m    *model.Message
+		size int64
+	}
+	var items []item
+	var total int64
+	for _, x := range st.Messages {
+		var n int64
+		for _, id := range []string{x.Photo, x.Voice, x.File} {
+			if id == "" {
+				continue
+			}
+			if fi, err := os.Stat(s.photoPath(id)); err == nil {
+				n += fi.Size()
+			}
+		}
+		if n > 0 {
+			items = append(items, item{x, n})
+			total += n
+		}
+	}
+	if total <= mediaCap {
+		return
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].m.Created.Before(items[j].m.Created) })
+	for _, it := range items {
+		if total <= mediaCap {
+			break
+		}
+		if it.m.ID == keep {
+			continue
+		}
+		s.removeFiles(it.m)
+		delete(st.Messages, it.m.ID)
+		total -= it.size
+		log.Printf("media over %d MB: removed message %s", mediaCap>>20, it.m.ID)
+	}
 }
 
 // readText reads {text, reply_to?}.

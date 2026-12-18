@@ -113,3 +113,30 @@ func TestUninstallApp(t *testing.T) {
 		t.Fatalf("first %v, second %v", r1["uninstall"], r2["uninstall"])
 	}
 }
+
+// A version that confirms keeps getting the PIN and uninstalls until it does.
+func TestPendingUntilAcked(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, dtok, did := e.setupFamily()
+	e.do("POST", "/api/v1/devices/"+did+"/pin", ptok, map[string]any{"pin": "4821"}, 202, nil)
+	e.do("POST", "/api/v1/children/"+cid+"/uninstall", ptok, map[string]any{"pkg": "com.example.game"}, 202, nil)
+	hb := func(extra map[string]any) map[string]any {
+		m := map[string]any{"policy_version": 1, "date": "2026-12-14", "used_min": 0, "acks": true}
+		for k, v := range extra {
+			m[k] = v
+		}
+		var r map[string]any
+		e.do("POST", "/api/v1/device/heartbeat", dtok, m, 200, &r)
+		return r
+	}
+	// Reply lost: the next heartbeat (no confirmation) gets them again.
+	hb(nil)
+	r := hb(nil)
+	if r["new_pin"] != "4821" || r["uninstall"] == nil {
+		t.Fatalf("not resent: %v", r)
+	}
+	r = hb(map[string]any{"pin_applied": true, "uninstalled": []string{"com.example.game"}})
+	if r["new_pin"] != nil || r["uninstall"] != nil {
+		t.Fatalf("still pending after ack: %v", r)
+	}
+}

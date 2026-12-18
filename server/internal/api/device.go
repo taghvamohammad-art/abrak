@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -95,6 +96,12 @@ type heartbeat struct {
 	AppVersion    int               `json:"app_version"`
 	Mode          string            `json:"mode"`
 	Labels        map[string]string `json:"labels"`
+	// Acks: this ابرک confirms what it applied, so a PIN or an uninstall is
+	// kept and sent again until confirmed (a lost reply used to lose it).
+	// Older versions don't confirm; for them it goes out once as before.
+	Acks        bool     `json:"acks"`
+	PinApplied  bool     `json:"pin_applied"`
+	Uninstalled []string `json:"uninstalled"`
 }
 
 // POST /api/v1/device/heartbeat — sent every minute while the screen is on
@@ -168,10 +175,24 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 		dev.OfflineAlerted = false
 		update = dev.UpdateWanted
 		dev.UpdateWanted = false
-		pin = dev.PendingPin
-		dev.PendingPin = ""
-		uninstall = dev.PendingUninstall
-		dev.PendingUninstall = nil
+		if hb.Acks {
+			if hb.PinApplied {
+				dev.PendingPin = ""
+			}
+			var left []string
+			for _, p := range dev.PendingUninstall {
+				if !slices.Contains(hb.Uninstalled, p) {
+					left = append(left, p)
+				}
+			}
+			dev.PendingUninstall = left
+			pin, uninstall = dev.PendingPin, slices.Clone(dev.PendingUninstall)
+		} else {
+			pin = dev.PendingPin
+			dev.PendingPin = ""
+			uninstall = dev.PendingUninstall
+			dev.PendingUninstall = nil
+		}
 		dev.AppliedVer = hb.PolicyVersion
 		if hb.Mode == "full" || hb.Mode == "light" {
 			dev.Mode = hb.Mode

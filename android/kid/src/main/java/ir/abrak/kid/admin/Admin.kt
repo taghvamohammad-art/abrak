@@ -298,7 +298,10 @@ class Admin(context: Context) {
         runCatching {
             if (on) {
                 val dialer = runCatching { ctx.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
-                val pkgs = (CALL_PACKAGES + listOfNotNull(dialer)).filter { installed(it) } + ctx.packageName
+                // A TV's settings stay reachable from the lock screen when ابرک
+                // has lost usage access and needs it back.
+                val settings = if (KidApp.get(ctx).isTv) settingsPackages() else emptyList()
+                val pkgs = (CALL_PACKAGES + listOfNotNull(dialer)).filter { installed(it) } + settings + ctx.packageName
                 dpm.setLockTaskPackages(component, pkgs.distinct().toTypedArray())
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     // Power menu (restart, emergency call) and the phone's own lock screen stay.
@@ -328,6 +331,13 @@ class Admin(context: Context) {
             }
         }.onFailure { Log.w(TAG, "kiosk $on: ${it.message}") }
     }
+
+    @Suppress("DEPRECATION")
+    private fun settingsPackages(): List<String> = listOf(
+        android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS, android.provider.Settings.ACTION_SETTINGS,
+    ).mapNotNull { a ->
+        runCatching { ctx.packageManager.resolveActivity(Intent(a), 0)?.activityInfo?.packageName }.getOrNull()
+    }.filter { it != "android" }.distinct()
 
     /** True when ابرک may pin itself without asking (device owner allow-list). */
     val canPin: Boolean get() = isOwner && dpm.isLockTaskPermitted(ctx.packageName)
