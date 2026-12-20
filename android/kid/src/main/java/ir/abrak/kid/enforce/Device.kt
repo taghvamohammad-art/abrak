@@ -182,7 +182,7 @@ class UsageTracker(context: Context) {
         val counts = HashMap<Int, Int>()
         val last = ArrayDeque<String>()
         runCatching {
-            val events = usm.queryEvents(fromMs, nowMs)
+            val events = eventsBetween(fromMs, nowMs)
             val e = UsageEvents.Event()
             while (events.hasNextEvent()) {
                 events.getNextEvent(e)
@@ -239,7 +239,7 @@ class UsageTracker(context: Context) {
      */
     fun suspendedDialogShown(windowMs: Long): Boolean {
         val now = System.currentTimeMillis()
-        val events = runCatching { usm.queryEvents(now - windowMs, now) }.getOrNull() ?: return false
+        val events = runCatching { eventsBetween(now - windowMs, now) }.getOrNull() ?: return false
         val e = UsageEvents.Event()
         var last: UsageEvents.Event? = null
         var lastPkg = ""
@@ -251,11 +251,23 @@ class UsageTracker(context: Context) {
         return last != null && lastPkg == "android" && lastCls.contains("Suspended", ignoreCase = true)
     }
 
+    /**
+     * Usage events between [fromMs] and [toMs]. Asks Android up to years
+     * ahead: if the clock was ever set into the future (a TV's wrong date,
+     * then put right), Android keeps writing today's events into a file
+     * dated in that future, and a query ending "now" skips that file and
+     * finds nothing, so nothing was counted. Events after [toMs] are left out.
+     */
+    private fun eventsBetween(fromMs: Long, toMs: Long): UsageEvents {
+        val ev = usm.queryEvents(fromMs, toMs + AHEAD_MS)
+        return ev
+    }
+
     /** [excluded]: device-clock ranges whose use isn't counted (parents watching). */
     /** The app that came to the front in the last [windowMs], if any. */
     fun recentForeground(windowMs: Long): String? {
         val now = System.currentTimeMillis()
-        val events = runCatching { usm.queryEvents(now - windowMs, now) }.getOrNull() ?: return null
+        val events = runCatching { eventsBetween(now - windowMs, now) }.getOrNull() ?: return null
         val e = UsageEvents.Event()
         var pkg: String? = null
         while (events.hasNextEvent()) {
@@ -269,7 +281,7 @@ class UsageTracker(context: Context) {
         val totals = HashMap<String, Long>()
         var current: String? = null
         var since = 0L
-        val events = usm.queryEvents(startOfDayMs, nowMs)
+        val events = eventsBetween(startOfDayMs, nowMs)
         val e = UsageEvents.Event()
         fun close(at: Long) {
             current?.let {
@@ -284,6 +296,7 @@ class UsageTracker(context: Context) {
         }
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
+            if (e.timeStamp > nowMs) break
             when (e.eventType) {
                 RESUMED -> if (idle(e)) close(e.timeStamp) else {
                     if (current != e.packageName) {
@@ -305,6 +318,8 @@ class UsageTracker(context: Context) {
 
     companion object {
         // Numeric values so they work on API 26 (names arrived in API 29/28).
+        /** How far ahead [eventsBetween] asks; see eventsBetween. */
+        private const val AHEAD_MS = 10L * 365 * 86_400_000L
         const val RESUMED = 1 // ACTIVITY_RESUMED / MOVE_TO_FOREGROUND
         const val PAUSED = 2 // ACTIVITY_PAUSED / MOVE_TO_BACKGROUND
         const val SCREEN_OFF = 16 // SCREEN_NON_INTERACTIVE
