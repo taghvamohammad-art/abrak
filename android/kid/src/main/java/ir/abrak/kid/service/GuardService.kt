@@ -90,7 +90,10 @@ class GuardService : LifecycleService() {
 
     private suspend fun tickLoop() {
         while (lifecycleScope.isActive) {
-            val d = runCatching { app.tick() }.onFailure { Log.w(TAG, "tick: ${it.message}") }.getOrNull()
+            val d = runCatching { app.tick() }.onFailure {
+                Log.w(TAG, "tick: ${it.message}")
+                app.lastTickError = "${it.javaClass.simpleName}: ${it.message}".take(120)
+            }.getOrNull()
             d?.let { updateNotification(it.remainingMin, it.lockReason != null) }
             delay(if (interactive) 15_000 else 60_000)
         }

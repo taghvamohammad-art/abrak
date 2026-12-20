@@ -173,6 +173,28 @@ class KidApp : Application() {
         d
     }
 
+    /** Plain-text state for the parent-mode diagnostics (photo it and send it). */
+    fun diagnostics(): String {
+        val f = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+        val sys = System.currentTimeMillis()
+        val trusted = store.trustedNow()
+        val skew = trusted - sys
+        val start = Instant.ofEpochMilli(trusted).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        val d = _state.value.decision
+        return buildString {
+            append("v${versionCode()} tv=$isTv owner=${admin.isOwner} access=${tracker.hasPermission()} svc=${ir.abrak.kid.service.GuardService.running}\n")
+            append("sys ${f.format(sys)} tz=${java.util.TimeZone.getDefault().id}\n")
+            append("srv ${f.format(trusted)} skew=${skew / 1000}s zone=$zone\n")
+            append("from ${f.format(start - skew)}\n")
+            append("free ${store.freeWindows().joinToString { "${f.format(it.first)}..${f.format(it.second)}" }}\n")
+            append("used=${d?.usedMin} lock=${d?.lockReason} fg=${lastUsage?.foreground} apps=${lastUsage?.minutes}\n")
+            append("tickErr=$lastTickError\n")
+            append(tracker.debug(start - skew, sys))
+        }
+    }
+
+    @Volatile var lastTickError: String? = null
+
     /** Home screens (Google TV's launcherx…), left out of the "today" list. */
     private val homeApps: Set<String> by lazy {
         @Suppress("DEPRECATION")
