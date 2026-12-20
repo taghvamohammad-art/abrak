@@ -175,6 +175,34 @@ class UsageTracker(context: Context) {
 
     data class Usage(val minutes: Map<String, Int>, val foreground: String?)
 
+    /** What the usage history holds since [fromMs], for the parent-mode diagnostics. */
+    fun debug(fromMs: Long, nowMs: Long): String {
+        val f = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US)
+        val sb = StringBuilder()
+        val counts = HashMap<Int, Int>()
+        val last = ArrayDeque<String>()
+        runCatching {
+            val events = usm.queryEvents(fromMs, nowMs)
+            val e = UsageEvents.Event()
+            while (events.hasNextEvent()) {
+                events.getNextEvent(e)
+                counts[e.eventType] = (counts[e.eventType] ?: 0) + 1
+                if (e.eventType in setOf(RESUMED, PAUSED, SCREEN_OFF, 15, SHUTDOWN, 27)) {
+                    last.addLast("${f.format(e.timeStamp)} t${e.eventType} ${e.packageName.takeLast(28)}")
+                    if (last.size > 8) last.removeFirst()
+                }
+            }
+        }.onFailure { sb.append("events error: ${it.message}\n") }
+        sb.append("events: ").append(counts.toSortedMap().entries.joinToString(" ") { "t${it.key}=${it.value}" }).append('\n')
+        last.forEach { sb.append(it).append('\n') }
+        runCatching {
+            val stats = usm.queryAndAggregateUsageStats(fromMs, nowMs)
+            val top = stats.values.filter { it.totalTimeInForeground > 0 }.sortedByDescending { it.totalTimeInForeground }.take(4)
+            sb.append("stats: ").append(top.joinToString(" ") { "${it.packageName.takeLast(20)}=${it.totalTimeInForeground / 60_000}m" }).append('\n')
+        }.onFailure { sb.append("stats error: ${it.message}\n") }
+        return sb.toString()
+    }
+
     fun hasPermission(): Boolean {
         val ops = ctx.getSystemService(AppOpsManager::class.java)
         @Suppress("DEPRECATION")

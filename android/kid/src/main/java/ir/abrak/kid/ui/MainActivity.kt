@@ -580,7 +580,7 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
         onDismissRequest = onDone,
         title = { Text("حالت والدین") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("گزینه‌های توسعه‌دهنده (ADB)", Modifier.weight(1f))
                     Switch(maintenance, {
@@ -609,6 +609,13 @@ fun ParentModeDialog(app: KidApp, onDone: () -> Unit) {
                     }
                 }, Modifier.fillMaxWidth()) { Text("به‌روزرسانی ابرک") }
                 updateMsg?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                var diag by remember { mutableStateOf<String?>(null) }
+                OutlinedButton({ diag = if (diag == null) app.diagnostics() else null }, Modifier.fillMaxWidth()) { Text("عیب‌یابی") }
+                diag?.let {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                        Text(it, fontSize = 11.sp, lineHeight = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    }
+                }
                 OutlinedButton({ confirmRelease = true }, Modifier.fillMaxWidth()) { Text("آزاد کردن گوشی و حذف ابرک") }
                 if (confirmRelease) {
                     Text("همه محدودیت‌ها برداشته می‌شود و ابرک قابل حذف می‌شود. مطمئنید؟", color = Palette.Peach)
