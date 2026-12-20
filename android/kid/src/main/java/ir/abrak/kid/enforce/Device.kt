@@ -200,6 +200,27 @@ class UsageTracker(context: Context) {
             val top = stats.values.filter { it.totalTimeInForeground > 0 }.sortedByDescending { it.totalTimeInForeground }.take(4)
             sb.append("stats: ").append(top.joinToString(" ") { "${it.packageName.takeLast(20)}=${it.totalTimeInForeground / 60_000}m" }).append('\n')
         }.onFailure { sb.append("stats error: ${it.message}\n") }
+        // Where the history is at all, in case it sits at the wrong dates
+        // (the clock was far off and then set right).
+        val g = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+        val day = 86_400_000L
+        for ((name, a, b) in listOf(Triple("past30d", nowMs - 30 * day, nowMs), Triple("future10y", nowMs, nowMs + 3650 * day), Triple("all", 0L, nowMs + 3650 * day))) runCatching {
+            val ev = usm.queryEvents(a, b)
+            val e = UsageEvents.Event()
+            var n = 0; var min = Long.MAX_VALUE; var max = 0L; var lastPkg = ""
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e); n++
+                min = minOf(min, e.timeStamp); if (e.timeStamp >= max) { max = e.timeStamp; lastPkg = e.packageName }
+            }
+            sb.append("$name n=$n").append(if (n > 0) " ${g.format(min)} .. ${g.format(max)} ${lastPkg.takeLast(20)}" else "").append('\n')
+        }.onFailure { sb.append("$name error: ${it.message}\n") }
+        runCatching {
+            for (iv in listOf(UsageStatsManager.INTERVAL_DAILY, UsageStatsManager.INTERVAL_YEARLY)) {
+                val l = usm.queryUsageStats(iv, 0L, nowMs + 3650 * day)
+                val begins = l.map { it.firstTimeStamp }.distinct().sorted()
+                sb.append("buckets$iv n=${l.size}").append(if (begins.isNotEmpty()) " ${g.format(begins.first())} .. ${g.format(begins.last())} last=${g.format(l.maxOf { it.lastTimeStamp })}" else "").append('\n')
+            }
+        }.onFailure { sb.append("buckets error: ${it.message}\n") }
         return sb.toString()
     }
 
