@@ -171,12 +171,21 @@ class Admin(context: Context) {
      * Device owner only; "automatic time" is switched off so Android doesn't
      * undo it (it couldn't reach the time servers anyway).
      */
+    private var lastClockSet = 0L
+
     fun syncClock(serverMs: Long, zoneId: String) {
         if (!isOwner || android.os.Build.VERSION.SDK_INT < 28 || serverMs <= 0) return
         runCatching {
             if (java.util.TimeZone.getDefault().id != zoneId) dpm.setTimeZone(component, zoneId)
         }.onFailure { Log.w(TAG, "time zone: ${it.message}") }
         if (kotlin.math.abs(System.currentTimeMillis() - serverMs) < 60_000) return
+        // At most once an hour: if something else (the TV's own broadcast
+        // time) keeps putting the clock back, setting it every minute would
+        // make the clock jump back and forth, and Android shifts its usage
+        // history on every jump.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastClockSet != 0L && now - lastClockSet < 3_600_000L) return
+        lastClockSet = now
         runCatching {
             if (android.os.Build.VERSION.SDK_INT >= 30) dpm.setAutoTimeEnabled(component, false)
             else dpm.setGlobalSetting(component, android.provider.Settings.Global.AUTO_TIME, "0")
