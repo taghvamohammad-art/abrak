@@ -49,6 +49,7 @@ class GuardService : LifecycleService() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         startAsForeground()
         val screen = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
@@ -71,10 +72,16 @@ class GuardService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        // Every startForegroundService() must be answered with startForeground(),
+        // even when the service already runs, or Android kills ابرک ~10 s later.
+        // The watchdog's restarts did exactly that: ابرک crashed every few
+        // minutes and came back with nothing counted.
+        startAsForeground()
         return START_STICKY
     }
 
     override fun onDestroy() {
+        running = false
         runCatching { unregisterReceiver(receiver) }
         super.onDestroy()
     }
@@ -180,6 +187,7 @@ class GuardService : LifecycleService() {
     }
 
     private fun startAsForeground() {
+        lastText = "" // the next tick puts the remaining time back
         val n = notification("ابرک فعال است")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -200,7 +208,12 @@ class GuardService : LifecycleService() {
         private const val TAG = "AbrakGuard"
         private const val NOTIF_ID = 1
 
+        /** True while the service is alive in this process. */
+        @Volatile var running = false
+            private set
+
         fun start(c: Context) {
+            if (running) return
             runCatching { ContextCompat.startForegroundService(c, Intent(c, GuardService::class.java)) }
                 .onFailure { Log.w(TAG, "start: ${it.message}") }
         }
