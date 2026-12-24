@@ -48,8 +48,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The full-lock screen. In full mode the phone is pinned here (lock task):
- * no home, recents, notifications or other apps; only the chat with the
- * parents and calls to the numbers they allowed. It is also the home app
+ * no home, recents, notifications or other apps; just a black screen saying
+ * the phone is locked (calls from the parents still come in). It is also the home app
  * while the full lock lasts, so a restart comes straight back here.
  * Leaves by itself once the parent lifts the lock (or with the parent PIN).
  */
@@ -66,7 +66,6 @@ class KioskActivity : ComponentActivity() {
             val reason = state.decision?.lockReason
             val active = reason.pins(app.isTv) || (state.decision == null && state.policy?.rules?.fullLock == true)
             LaunchedEffect(active) { if (!active && state.decision != null) leave() }
-            val kid = MainActivity.lookFor(state) == AbrakLook.KID
             val name = state.policy?.childName.orEmpty()
             val contacts = state.policy?.rules?.contacts.orEmpty()
             if (app.isTv) {
@@ -76,7 +75,7 @@ class KioskActivity : ComponentActivity() {
                 // Bedtime looks the same for every age: the sleepy night sky.
                 AbrakTheme(AbrakLook.KID) { Bedtime(name, state.decision?.scheduleEnd, contacts) }
             } else {
-                Content(kid, contacts)
+                BlackLock()
             }
         }
     }
@@ -146,24 +145,24 @@ class KioskActivity : ComponentActivity() {
         }
     }
 
-    /** Same cheerful home as the normal app, with the chat a tap away. */
+    /**
+     * Full lock: a black screen that only says the phone is locked. No chat,
+     * no buttons, nothing else (the parents asked for it this plain). Calls
+     * from the parents still ring through. Long press on the text: parent PIN.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun Content(kid: Boolean, contacts: List<ir.abrak.core.Contact>) {
+    private fun BlackLock() {
         var askPin by remember { mutableStateOf(false) }
-        var chatOpen by remember { mutableStateOf(false) }
-        var askTime by remember { mutableStateOf(false) }
-        val state by app.state.collectAsStateWithLifecycle()
-        val messages by app.messages.collectAsStateWithLifecycle()
-        AbrakTheme(if (kid) AbrakLook.SUNNY else AbrakLook.AURORA) {
-            Backdrop(kid) {
-                if (chatOpen) ChatScreen(kid, contacts) { chatOpen = false }
-                else SunnyHome(
-                    state, if (kid) HomeStyle.Sunny else HomeStyle.Aurora, state.decision, "گوشی قفل کامل است",
-                    unread = messages.count { it.from == "parent" && !it.read },
-                    onParentMode = { askPin = true }, onChat = { chatOpen = true }, onAskTime = { askTime = true },
+        AbrakTheme(AbrakLook.AURORA) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                Text(
+                    "گوشی کامل قفله",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 40.sp),
+                    color = Color(0xFFBDBDBD), textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(32.dp).combinedClickable(onClick = {}, onLongClick = { askPin = true }),
                 )
             }
-            if (askTime) RequestTimeDialog { askTime = false }
             if (askPin) PinDialog(onDismiss = { askPin = false }) { ok ->
                 askPin = false
                 if (ok) {
