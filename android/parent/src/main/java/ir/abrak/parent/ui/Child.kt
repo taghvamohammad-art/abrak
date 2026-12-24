@@ -244,6 +244,11 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
                 if (d.devices.isEmpty()) "نصب ابرک روی تلویزیون از همین گوشی" else "نصب دوباره / حالت کامل روی تلویزیون",
                 { go(Screen.UsbInstall(id)) }, Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Indigo,
             )
+            // Any other app (Shad…) from an APK on this phone, over the same Wi-Fi adb.
+            if (tv && d.devices.isNotEmpty()) SoftButton(
+                "نصب یک برنامه روی تلویزیون از همین گوشی", { go(Screen.TvApkInstall(id)) },
+                Modifier.fillMaxWidth(), enabled = !actions.busy, color = Palette.Indigo,
+            )
             if (!tv) TextButton({ edit = true }, Modifier.fillMaxWidth()) { Text("ویرایش نام و سال تولد", color = Palette.Indigo) }
         }
     }
