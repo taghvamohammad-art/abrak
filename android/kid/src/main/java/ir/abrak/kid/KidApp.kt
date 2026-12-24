@@ -310,6 +310,7 @@ class KidApp : Application() {
                     mode = if (admin.isOwner) "full" else "light",
                     labels = labelsFor((usage?.minutes?.keys.orEmpty() - packageName) + listOfNotNull(usage?.foreground)),
                     pinApplied = pinApplied,
+                    tv = isTv,
                     uninstalled = uninstalled.toList(),
                 ),
             )
