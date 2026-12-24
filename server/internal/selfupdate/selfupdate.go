@@ -130,7 +130,51 @@ func Install(data, src, sha string, m Meta) error {
 		return err
 	}
 	b, _ := json.Marshal(m)
-	return os.WriteFile(p.meta, b, 0o644)
+	if err := os.WriteFile(p.meta, b, 0o644); err != nil {
+		return err
+	}
+	// Unproven until it has run a minute (Confirm). Only a fresh install is
+	// on trial: a proven binary is no longer rolled back when a later start
+	// is cut short (a router reboot, a container stop in its first minute).
+	return os.WriteFile(p.trying, nil, 0o644)
+}
+
+// Promote copies the running installed binary over the image's own binary
+// (imageBin, the container entrypoint), once it has proven itself for a
+// while. Until then an old image binary decides at every container start,
+// and older ones roll the update back whenever a start was cut short in its
+// first minute, which dropped a server back to its image version for good.
+// RouterOS keeps the container's root directory, so the copy stays.
+func Promote(data, imageBin string) error {
+	if !IsInstalled(data) || exists(layout(data).trying) {
+		return nil
+	}
+	if _, err := os.Stat(imageBin); err != nil {
+		return err
+	}
+	src, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := imageBin + ".new"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, imageBin)
 }
 
 // Restart replaces the running process with the installed binary. It only
@@ -153,9 +197,6 @@ func Confirm(data string) {
 }
 
 func execInto(p paths) error {
-	if err := os.WriteFile(p.trying, nil, 0o644); err != nil {
-		return err
-	}
 	args := append([]string{p.bin}, os.Args[1:]...)
 	return syscall.Exec(p.bin, args, os.Environ())
 }

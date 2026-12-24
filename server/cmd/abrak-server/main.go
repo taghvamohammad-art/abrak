@@ -130,6 +130,13 @@ func main() {
 		// Still running after a minute: this binary works.
 		time.Sleep(time.Minute)
 		selfupdate.Confirm(data)
+		// After ten, make it the image's binary too (see Promote).
+		time.Sleep(9 * time.Minute)
+		if err := selfupdate.Promote(data, env("ABRAK_IMAGE_BIN", "/abrak-server")); err != nil {
+			log.Printf("self-update: promote: %v", err)
+		} else if selfupdate.IsInstalled(data) {
+			log.Printf("self-update: %s is now the container's own binary", version)
+		}
 	}()
 	if os.Getenv("ABRAK_INSECURE_HTTP") == "1" {
 		log.Printf("WARNING: plain HTTP, for local testing only")
