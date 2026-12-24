@@ -399,7 +399,9 @@ class KidApp : Application() {
         val fresh = list.filter { it.from == "parent" && !it.read && it.id !in store.notifiedMessages }
         if (fresh.isEmpty()) return
         store.notifiedMessages = (store.notifiedMessages + fresh.map { it.id }).toList().takeLast(50).toSet()
-        if (!chatVisible) {
+        // Full lock shows nothing but its black screen: messages wait for later.
+        val fullLock = _state.value.decision?.lockReason == ir.abrak.kid.enforce.LockReason.FULL
+        if (!chatVisible && !fullLock) {
             notifyMessage(fresh.last())
             showPopup()
         }

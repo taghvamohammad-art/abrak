@@ -154,7 +154,7 @@ fun RulesScreen(app: ParentApp, id: String, go: (Screen) -> Unit) {
                         }
                     }
                     Text(
-                        "در «قفل کامل» ${d.name} فقط به این شماره‌ها زنگ می‌زند.",
+                        "در «وقت خواب» ${d.name} فقط به این شماره‌ها زنگ می‌زند.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     draft.contacts.forEachIndexed { i, c ->

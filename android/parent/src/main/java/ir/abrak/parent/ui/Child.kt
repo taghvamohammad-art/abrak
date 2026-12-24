@@ -292,12 +292,7 @@ fun ChildScreen(app: ParentApp, id: String, go: (Screen) -> Unit, back: () -> Un
             title = { Text("قفل کامل گوشی ${d.name}؟") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("گوشی فقط صفحه‌ی ابرک را نشان می‌دهد: هیچ اپ، صفحه‌ی اصلی یا اعلانی باز نمی‌شود. ${d.name} فقط می‌تواند برایتان پیام بفرستد و به شماره‌های مجاز زنگ بزند. تماس اضطراری از منوی دکمه‌ی پاور می‌ماند.")
-                    Text(
-                        if (contacts.isEmpty()) "هنوز شماره‌ای برای تماس تعریف نکرده‌اید (قوانین ← شماره‌های مجاز)."
-                        else "شماره‌های مجاز: " + contacts.joinToString("، ") { it.name.ifBlank { Fa.digits(it.phone) } },
-                        color = if (contacts.isEmpty()) Palette.OrangeText else Palette.Sub,
-                    )
+                    Text("گوشی فقط یک صفحه‌ی مشکی با نوشته‌ی «گوشی کامل قفله» نشان می‌دهد: هیچ اپ، پیام، دکمه یا اعلانی. فقط تماس‌های شما به گوشی می‌رسد. تماس اضطراری از منوی دکمه‌ی پاور می‌ماند.")
                     if (d.devices.any { it.mode != "full" }) {
                         Text("روی گوشی در حالت سبک، قفل کامل قابل دور زدن است.", color = Palette.OrangeText)
                     }

@@ -227,7 +227,7 @@ fun ChatScreen(app: ParentApp, id: String, back: () -> Unit) {
                 empty = {
                     Text(
                         if (parentsChat) "هنوز پیامی نیست. این گفتگو فقط بین والدین است و بچه‌ها آن را نمی‌بینند."
-                        else "هنوز پیامی نیست. ${name.ifBlank { "فرزندتان" }} از ابرک، حتی وقتی گوشی قفل کامل است، می‌تواند برایتان بنویسد.",
+                        else "هنوز پیامی نیست. ${name.ifBlank { "فرزندتان" }} از ابرک می‌تواند برایتان بنویسد.",
                         style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp),
                     )
