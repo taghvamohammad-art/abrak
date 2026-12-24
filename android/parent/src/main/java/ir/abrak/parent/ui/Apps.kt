@@ -239,7 +239,7 @@ private fun AppRuleDialog(e: AppEntry, onDismiss: () -> Unit, onUninstall: () ->
                 }
                 Text(Format.modeHelp(mode), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (mode == AppMode.LIMIT) MinuteStepper(limit, { limit = it }, step = 15, min = 15, max = 720)
-                if (e.pkg != "ir.abrak.kid") TextButton({ confirmRemove = true }) {
+                if (!e.pkg.startsWith("ir.abrak.")) TextButton({ confirmRemove = true }) {
                     Text("حذف این برنامه از گوشی", color = MaterialTheme.colorScheme.error)
                 }
             }
