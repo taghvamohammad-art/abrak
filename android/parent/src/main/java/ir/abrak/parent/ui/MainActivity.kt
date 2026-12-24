@@ -69,6 +69,7 @@ sealed interface Screen {
     data class History(val id: String) : Screen
     data class Chat(val id: String) : Screen
     data class UsbInstall(val id: String) : Screen
+    data class TvApkInstall(val id: String) : Screen
     data object Alerts : Screen
     data object Settings : Screen
 }
@@ -159,6 +160,7 @@ private fun Navigator(app: ParentApp, state: ParentState, chatRequest: String?, 
                 is Screen.Apps -> key(top.id) { AppsScreen(app, top.id, back) }
                 is Screen.Chat -> key(top.id) { ChatScreen(app, top.id, back) }
                 is Screen.UsbInstall -> key(top.id) { UsbInstallScreen(app, top.id, back) }
+                is Screen.TvApkInstall -> key(top.id) { TvApkInstallScreen(app, top.id, back) }
                 Screen.Alerts -> AlertsScreen(app, state, back)
                 else -> when (tab) {
                     0 -> HomeScreen(app, state, go)
