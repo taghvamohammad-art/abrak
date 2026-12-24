@@ -41,6 +41,17 @@ class AppCatalog(context: Context) {
     }
 
     /**
+     * On a TV: apps made for phones only (no TV icon), which the TV's home
+     * screen doesn't list. Ones that came with the TV are left out.
+     */
+    fun phoneOnly(): List<InstalledApp> {
+        @Suppress("DEPRECATION")
+        val onTvHome = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)
+            .map { it.activityInfo.packageName }.toSet()
+        return launchable().filter { it.pkg !in onTvHome && !isPreinstalled(it.pkg) }
+    }
+
+    /**
      * Never suspended or counted: this app, launchers, keyboards, the default
      * phone and SMS apps, contacts, Settings and emergency info. Blocking these would
      * either break the phone or block emergency calls.

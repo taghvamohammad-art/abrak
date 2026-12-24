@@ -158,7 +158,21 @@ class MainActivity : ComponentActivity() {
                         d.lockReason == null -> "سهم امروز ${Fa.duration(d.limitMin)} است؛ اپ‌های همیشه‌مجاز حساب نمی‌شن."
                         else -> statusLine(d)
                     }
-                    TvBackdrop { TvHome(state, status, onAskTime = { askTime = true }, onParent = { parent = true }) }
+                    // Looked up again on every tick, so a just-installed app shows up.
+                    var phoneApps by remember { mutableStateOf(emptyList<ir.abrak.core.InstalledApp>()) }
+                    var showApps by remember { mutableStateOf(false) }
+                    LaunchedEffect(d, state.todayApps) {
+                        phoneApps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { app.catalog.phoneOnly() }.getOrDefault(emptyList())
+                        }
+                    }
+                    TvBackdrop {
+                        if (showApps && phoneApps.isNotEmpty()) TvMobileApps(phoneApps, state) { showApps = false }
+                        else TvHome(
+                            state, status, onAskTime = { askTime = true }, onParent = { parent = true },
+                            onApps = if (phoneApps.isEmpty()) null else ({ showApps = true }),
+                        )
+                    }
                 }
             }
             if (askTime) RequestTimeDialog { askTime = false }
