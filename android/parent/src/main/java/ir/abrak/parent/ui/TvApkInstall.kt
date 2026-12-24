@@ -122,7 +122,7 @@ fun TvApkInstallScreen(app: ParentApp, id: String, back: () -> Unit) {
             }
             error?.let { Text(it, color = Palette.OrangeText, style = MaterialTheme.typography.bodyLarge) }
             if (done) Text(
-                "نصب شد. ابرک «${file?.label}» را تا تأیید شما بسته نگه می‌دارد: در صفحه‌ی تلویزیون ← «قوانین اپ‌ها» تأییدش کنید. «گزینه‌های توسعه‌دهنده (ADB)» را هم روی تلویزیون خاموش کنید.",
+                "نصب شد. ابرک «${file?.label}» را تا تأیید شما بسته نگه می‌دارد: در صفحه‌ی تلویزیون ← «قوانین اپ‌ها» تأییدش کنید. اگر در صفحه‌ی خانه‌ی تلویزیون نبود، در ابرک تلویزیون ← «برنامه‌های موبایلی» است. «گزینه‌های توسعه‌دهنده (ADB)» را هم روی تلویزیون خاموش کنید.",
                 color = Palette.GreenText, style = MaterialTheme.typography.bodyLarge,
             )
 

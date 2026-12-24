@@ -262,7 +262,7 @@ private fun Pill(text: String, dot: Color) {
  * more time / parent mode). There is no chat on a TV.
  */
 @Composable
-fun TvHome(state: KidState, status: String?, onAskTime: () -> Unit, onParent: () -> Unit) {
+fun TvHome(state: KidState, status: String?, onAskTime: () -> Unit, onParent: () -> Unit, onApps: (() -> Unit)? = null) {
     val d = state.decision
     val reason = d?.lockReason
     val first = rememberFirstFocus()
@@ -295,7 +295,11 @@ fun TvHome(state: KidState, status: String?, onAskTime: () -> Unit, onParent: ()
             }
         }
         Spacer(Modifier.width(56.dp))
-        TvRing(d?.remainingMin ?: 0, d?.limitMin ?: 0, locked = reason != null && reason != LockReason.TIME_UP)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            TvRing(d?.remainingMin ?: 0, d?.limitMin ?: 0, locked = reason != null && reason != LockReason.TIME_UP)
+            // Phone apps (Shad…) the TV's own home screen doesn't list.
+            if (onApps != null) TvButton("برنامه‌های موبایلی", onApps)
+        }
     }
 }
 
