@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -99,7 +100,9 @@ type heartbeat struct {
 	// Acks: this ابرک confirms what it applied, so a PIN or an uninstall is
 	// kept and sent again until confirmed (a lost reply used to lose it).
 	// Older versions don't confirm; for them it goes out once as before.
-	Acks        bool     `json:"acks"`
+	Acks bool `json:"acks"`
+	// TV: this ابرک runs on a TV (ابرک 126+).
+	TV          bool     `json:"tv"`
 	PinApplied  bool     `json:"pin_applied"`
 	Uninstalled []string `json:"uninstalled"`
 }
@@ -169,6 +172,24 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request, d model
 				hb.UsedMin = old.UsedMin
 			}
 			c.History[hb.Date] = model.DayUsage{UsedMin: clamp(hb.UsedMin, 0, 1440), Apps: apps}
+		}
+
+		// A TV paired to an ordinary profile, the TV being its only device: the
+		// profile is the family TV. Its "tv" kind is lost when an older server
+		// (from before TVs) rewrote the state after a rollback, and then
+		// کودک‌بان showed the TV as a child's phone. Rules are left as they are.
+		if hb.TV && c.Kind == "" {
+			n := 0
+			for _, x := range st.Devices {
+				if x.ChildID == c.ID {
+					n++
+				}
+			}
+			if n == 1 {
+				c.Kind = model.KindTV
+				c.PolicyVer++
+				log.Printf("child %s: marked as TV (its only device is a TV)", c.ID)
+			}
 		}
 
 		dev.LastSeen = now

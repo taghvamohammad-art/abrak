@@ -314,6 +314,8 @@ data class Heartbeat(
     /** This version confirms what it applied (the PIN, uninstalls) on the next heartbeat. */
     val acks: Boolean = true,
     @SerialName("pin_applied") val pinApplied: Boolean = false,
+    /** This ابرک runs on a TV. */
+    val tv: Boolean = false,
     val uninstalled: List<String> = emptyList(),
 )
 

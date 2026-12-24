@@ -140,3 +140,17 @@ func TestPendingUntilAcked(t *testing.T) {
 		t.Fatalf("still pending after ack: %v", r)
 	}
 }
+
+
+// A TV whose profile lost its "tv" kind gets it back from its heartbeat.
+func TestTVKindRestored(t *testing.T) {
+	e := newEnv(t)
+	ptok, cid, dtok, _ := e.setupFamily()
+	var r map[string]any
+	e.do("POST", "/api/v1/device/heartbeat", dtok, map[string]any{"policy_version": 1, "date": "2026-12-14", "used_min": 0, "tv": true}, 200, &r)
+	var d map[string]any
+	e.do("GET", "/api/v1/children/"+cid, ptok, nil, 200, &d)
+	if d["kind"] != "tv" {
+		t.Fatalf("kind = %v", d["kind"])
+	}
+}
