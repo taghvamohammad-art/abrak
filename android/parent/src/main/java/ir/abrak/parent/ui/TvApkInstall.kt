@@ -55,6 +55,7 @@ fun TvApkInstallScreen(app: ParentApp, id: String, back: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(false) }
+    var sized by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(-1f) }
     val scope = rememberCoroutineScope()
@@ -151,6 +152,38 @@ fun TvApkInstallScreen(app: ParentApp, id: String, back: () -> Unit) {
                 },
                 Modifier.fillMaxWidth(), enabled = !busy && file != null && address.isNotBlank(),
             )
+
+            SectionTitle("برنامه‌ی موبایلی درست جا نمی‌شود؟")
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "اگر منوها و دکمه‌های برنامه‌ای مثل شاد روی تلویزیون نصفه‌اند، این گزینه همه‌چیز را کمی کوچک‌تر می‌کند تا کامل جا شوند. نوشته‌های بقیه‌ی تلویزیون هم کوچک‌تر می‌شود. برنامه همچنان عمودی، وسط صفحه، می‌ماند.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val resize = { phone: Boolean ->
+                        prefs.edit().putString("address_$id", address).apply()
+                        busy = true; error = null; done = false; sized = null; progress = -1f
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { setPhoneSize(app, address, phone) { s, p -> status = s; progress = p } }
+                                sized = if (phone) "انجام شد. برنامه را روی تلویزیون ببندید و دوباره باز کنید." else "اندازه‌ی تلویزیون به حالت عادی برگشت."
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                error = e.message ?: "خطای ناشناخته"
+                            } finally {
+                                status = null
+                                busy = false
+                            }
+                        }
+                        Unit
+                    }
+                    SoftButton("کوچک‌تر، مناسب برنامه‌های موبایلی", { resize(true) }, Modifier.fillMaxWidth(), enabled = !busy && address.isNotBlank(), color = Palette.Indigo)
+                    SoftButton("برگشت به اندازه‌ی عادی", { resize(false) }, Modifier.fillMaxWidth(), enabled = !busy && address.isNotBlank())
+                    sized?.let { Text(it, color = Palette.GreenText, style = MaterialTheme.typography.bodyLarge) }
+                    error?.let { Text(it, color = Palette.OrangeText, style = MaterialTheme.typography.bodyMedium) }
+                }
+            }
         }
     }
 }
@@ -176,14 +209,51 @@ private fun picked(app: ParentApp, uri: Uri): Picked {
     return Picked(out, label, info.packageName, info.versionName, out.length())
 }
 
-private fun install(app: ParentApp, address: String, f: Picked, report: (String, Float) -> Unit) {
+private fun <T> onTv(app: ParentApp, address: String, report: (String, Float) -> Unit, work: (AdbSession) -> T): T {
     if (address.isBlank()) throw AdbException("آی‌پی تلویزیون را وارد کنید")
     val host = address.substringBefore(':').trim()
     val port = address.substringAfter(':', "5555").trim().toIntOrNull() ?: 5555
     report("در حال وصل شدن به تلویزیون…", -1f)
-    val session = AdbSession(TcpAdbTransport(host, port), AdbKey.load(File(app.filesDir, "adb")))
-    session.use { adb ->
+    return AdbSession(TcpAdbTransport(host, port), AdbKey.load(File(app.filesDir, "adb"))).use { adb ->
         adb.connect { report("روی تلویزیون پنجره‌ی «Allow USB debugging?» آمده: تیک «همیشه» را بزنید و OK", -1f) }
+        work(adb)
+    }
+}
+
+/**
+ * A portrait phone app on a landscape TV gets a window only height²/width
+ * pixels wide: about 304dp, narrower than any phone, so its menus are cut
+ * off. A lower display density makes that window [PHONE_DP] wide instead.
+ */
+internal fun phoneDensity(width: Int, height: Int): Int {
+    val long = maxOf(width, height)
+    val short = minOf(width, height)
+    return (short.toLong() * short / long * 160 / PHONE_DP).toInt()
+}
+
+private const val PHONE_DP = 400
+
+private fun setPhoneSize(app: ParentApp, address: String, phone: Boolean, report: (String, Float) -> Unit) = onTv(app, address, report) { adb ->
+    report("در حال تغییر اندازه…", -1f)
+    if (!phone) {
+        adb.shell("wm density reset")
+        return@onTv
+    }
+    // "Physical size: 1920x1080", then maybe "Override size: …", which wins.
+    val (w, h) = Regex("""(\d{3,5})x(\d{3,5})""").findAll(adb.shell("wm size")).lastOrNull()?.destructured
+        ?: throw AdbException("اندازه‌ی صفحه‌ی تلویزیون خوانده نشد")
+    val want = phoneDensity(w.toInt(), h.toInt())
+    val before = adb.shell("wm density")
+    val physical = Regex("""Physical density:\s*(\d+)""").find(before)?.groupValues?.get(1)?.toIntOrNull()
+    if (want < 100 || (physical != null && want >= physical)) throw AdbException("این تلویزیون به کوچک‌تر کردن نیاز ندارد")
+    val out = adb.shell("wm density $want")
+    if (!adb.shell("wm density").contains("Override density: $want")) {
+        throw AdbException("تلویزیون اجازه‌ی تغییر اندازه نداد: ${out.trim().take(120)}")
+    }
+}
+
+private fun install(app: ParentApp, address: String, f: Picked, report: (String, Float) -> Unit) {
+    onTv(app, address, report) { adb ->
         report("در حال فرستادن و نصب «${f.label}»…", 0f)
         val out = adb.install(f.path.readBytes()) { p -> report("در حال فرستادن و نصب «${f.label}»…", p) }
         if (!out.contains("Success")) {
