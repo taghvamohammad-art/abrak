@@ -85,6 +85,17 @@
             android:showWhenLocked="false"
             android:taskAffinity="ir.abrak.kid.lock" />
 
+        <!-- TV: Shad's web version, full screen, with a pointer for the remote. -->
+        <activity
+            android:name=".ui.ShadActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:label="شاد"
+            android:launchMode="singleTask"
+            android:taskAffinity="ir.abrak.kid.shad"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Full lock. lockTaskMode pins it as soon as the device owner allows it. -->
         <activity
             android:name=".ui.KioskActivity"

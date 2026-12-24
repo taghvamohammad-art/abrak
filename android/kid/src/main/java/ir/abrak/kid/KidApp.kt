@@ -157,6 +157,8 @@ class KidApp : Application() {
         if (!access && d.lockReason == null) {
             d = d.copy(lockReason = ir.abrak.kid.enforce.LockReason.TIME_UP, blocked = d.blocked + (launchable - essentials))
         }
+        // The internet block leaves ابرک itself online, so close Shad's page too.
+        if (isTv && d.internetBlocked) d = d.copy(blocked = d.blocked + AppCatalog.SHAD_WEB)
         if (free) {
             d = d.copy(lockReason = null, scheduleName = null, scheduleEnd = null, blocked = emptySet(), internetBlocked = false)
         }

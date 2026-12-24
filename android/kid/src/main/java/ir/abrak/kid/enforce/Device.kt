@@ -37,6 +37,7 @@ class AppCatalog(context: Context) {
                     system = it.flags and ApplicationInfo.FLAG_SYSTEM != 0 && it.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0,
                 )
             }
+            .plus(if (ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) listOf(InstalledApp(SHAD_WEB, SHAD_LABEL, false)) else emptyList())
             .sortedBy { it.label }
     }
 
@@ -48,7 +49,7 @@ class AppCatalog(context: Context) {
         @Suppress("DEPRECATION")
         val onTvHome = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)
             .map { it.activityInfo.packageName }.toSet()
-        return launchable().filter { it.pkg !in onTvHome && !isPreinstalled(it.pkg) }
+        return launchable().filter { it.pkg !in onTvHome && it.pkg != SHAD_WEB && !isPreinstalled(it.pkg) }
     }
 
     /**
@@ -121,6 +122,14 @@ class AppCatalog(context: Context) {
     }
 
     companion object {
+        /**
+         * Shad's web page inside ابرک (ShadActivity, TV only). It gets a name
+         * of its own so it is counted, limited and approved like any app,
+         * while the rest of ابرک stays free.
+         */
+        const val SHAD_WEB = "ir.abrak.shadweb"
+        const val SHAD_LABEL = "شاد (داخل ابرک)"
+
         val KNOWN_SCREENSAVERS = setOf(
             "com.google.android.apps.tv.dreamx",
             "com.google.android.backdrop",
@@ -129,6 +138,7 @@ class AppCatalog(context: Context) {
         )
 
         private val FRIENDLY = mapOf(
+            SHAD_WEB to SHAD_LABEL,
             "com.google.android.apps.tv.launcherx" to "صفحه‌ی اصلی تلویزیون (Google TV)",
             "com.google.android.tvlauncher" to "صفحه‌ی اصلی تلویزیون (Android TV)",
             "com.google.android.leanbacklauncher" to "صفحه‌ی اصلی تلویزیون",
@@ -165,7 +175,7 @@ class AppCatalog(context: Context) {
         pm.getApplicationInfo(pkg, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
     }.getOrDefault(false)
 
-    fun label(pkg: String): String = runCatching {
+    fun label(pkg: String): String = if (pkg == SHAD_WEB) SHAD_LABEL else runCatching {
         @Suppress("DEPRECATION")
         pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
@@ -183,6 +193,11 @@ class UsageTracker(context: Context) {
      */
     private fun idle(e: UsageEvents.Event): Boolean =
         e.packageName in AppCatalog.KNOWN_SCREENSAVERS || e.className == "android.service.dreams.DreamActivity"
+
+    /** Who this event belongs to: the package, or Shad's page inside ابرک. */
+    private fun owner(e: UsageEvents.Event): String =
+        if (e.packageName == ctx.packageName && e.className == ir.abrak.kid.ui.ShadActivity::class.java.name) AppCatalog.SHAD_WEB
+        else e.packageName
 
     data class Usage(val minutes: Map<String, Int>, val foreground: String?)
 
@@ -283,7 +298,7 @@ class UsageTracker(context: Context) {
         var pkg: String? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
-            if (e.eventType == RESUMED) pkg = e.packageName
+            if (e.eventType == RESUMED) pkg = owner(e)
         }
         return pkg
     }
@@ -310,13 +325,13 @@ class UsageTracker(context: Context) {
             if (e.timeStamp > nowMs) break
             when (e.eventType) {
                 RESUMED -> if (idle(e)) close(e.timeStamp) else {
-                    if (current != e.packageName) {
+                    if (current != owner(e)) {
                         close(e.timeStamp)
-                        current = e.packageName
+                        current = owner(e)
                         since = e.timeStamp
                     }
                 }
-                PAUSED -> if (e.packageName == current) close(e.timeStamp)
+                PAUSED -> if (owner(e) == current) close(e.timeStamp)
                 SCREEN_OFF, SHUTDOWN -> close(e.timeStamp)
             }
         }

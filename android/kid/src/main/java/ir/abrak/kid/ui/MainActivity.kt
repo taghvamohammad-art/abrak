@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
                         if (showApps && phoneApps.isNotEmpty()) TvMobileApps(phoneApps, state) { showApps = false }
                         else TvHome(
                             state, status, onAskTime = { askTime = true }, onParent = { parent = true },
+                            onShad = { startActivity(android.content.Intent(this@MainActivity, ShadActivity::class.java)) },
                             onApps = if (phoneApps.isEmpty()) null else ({ showApps = true }),
                         )
                     }
